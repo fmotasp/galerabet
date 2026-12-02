@@ -112,6 +112,8 @@ export interface AppContextType {
   openBulkTasks: () => void;
   editingTask: Task | null;
   setEditingTask: (task: Task | null) => void;
+  /** Vai para Tarefas e abre o card da tarefa (busca no Supabase se não estiver carregada). Retorna false se não achar. */
+  openTaskById: (taskId: string) => Promise<boolean>;
 
   isNewProjectModalOpen: boolean;
   setIsNewProjectModalOpen: (open: boolean) => void;
@@ -549,6 +551,20 @@ const AppFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       .catch((err) => console.warn('Erro ao carregar tarefa compartilhada:', err));
   }, [auth.currentUser, tasksContext.tasks]);
 
+  const openTaskById = async (taskId: string): Promise<boolean> => {
+    const local = tasksContext.tasks.find((t) => t.id === taskId);
+    if (local) {
+      setActiveTab('tasks');
+      setEditingTask(local);
+      return true;
+    }
+    const { data, error } = await supabase.from('tasks').select('*').eq('id', taskId).maybeSingle();
+    if (error || !data) return false;
+    setActiveTab('tasks');
+    setEditingTask(mapDbRowToTask(data));
+    return true;
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -604,6 +620,7 @@ const AppFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         openBulkTasks,
         editingTask,
         setEditingTask,
+        openTaskById,
         isNewProjectModalOpen,
         setIsNewProjectModalOpen,
         editingProject,

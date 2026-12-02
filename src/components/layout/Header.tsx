@@ -16,6 +16,7 @@ import {
   Loader2,
   X,
   CheckCheck,
+  Check,
 } from 'lucide-react';
 import { uploadEmployeeAvatarToDrive } from '../../lib/googleDrive';
 import { useApp } from '../../context/AppContext';
@@ -38,6 +39,7 @@ export const Header: React.FC = () => {
     updateEmployee,
     employees,
     setCurrentUser,
+    openTaskById,
   } = useApp();
 
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
@@ -78,6 +80,21 @@ export const Header: React.FC = () => {
 
   const { notifications, unreadCount, markRead, markAllRead } = useNotifications();
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [notifTab, setNotifTab] = useState<'unread' | 'read'>('unread');
+  const visibleNotifications = notifications.filter((n) =>
+    notifTab === 'unread' ? !n.is_read : n.is_read
+  );
+
+  // Clique na notificação: marca como lida e abre o card da tarefa
+  const openNotification = async (notif: AppNotification) => {
+    if (!notif.is_read) markRead(notif.id);
+    if (!notif.task_id) return;
+    setIsNotifOpen(false);
+    const found = await openTaskById(notif.task_id);
+    if (!found) {
+      addToast('Tarefa não encontrada', 'Ela pode ter sido excluída.', 'error');
+    }
+  };
   useDropdownA11y(isNotifOpen, () => setIsNotifOpen(false));
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   useDropdownA11y(isProfileOpen, () => setIsProfileOpen(false));
@@ -181,62 +198,104 @@ export const Header: React.FC = () => {
                 </div>
               </div>
 
-              <div className="space-y-1 max-h-80 overflow-y-auto pr-1">
-                {notifications.length === 0 ? (
+              {/* Abas: Não lidas / Lidas */}
+              <div role="tablist" aria-label="Filtrar notificações" className="flex gap-1 p-1 mb-3 rounded-xl bg-black/25">
+                {([
+                  { id: 'unread', label: 'Não lidas', count: unreadCount },
+                  { id: 'read', label: 'Lidas', count: notifications.length - unreadCount },
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={notifTab === tab.id}
+                    onClick={() => setNotifTab(tab.id)}
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 ${
+                      notifTab === tab.id ? 'bg-line text-white' : 'text-fg-subtle hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                    <span className={`tabular-nums text-[11px] ${notifTab === tab.id ? 'text-brand' : 'text-fg-subtle'}`}>
+                      {tab.count > 99 ? '99+' : tab.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <div role="tabpanel" className="space-y-1 max-h-80 overflow-y-auto pr-1">
+                {visibleNotifications.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-8 gap-2 text-center">
-                    <Bell className="w-8 h-8 text-[#404040]" />
-                    <p className="text-xs text-[#606060] font-medium">Sem notificações por enquanto</p>
+                    {notifTab === 'unread' ? (
+                      <CheckCheck className="w-8 h-8 text-[#404040]" />
+                    ) : (
+                      <Bell className="w-8 h-8 text-[#404040]" />
+                    )}
+                    <p className="text-xs text-[#606060] font-medium">
+                      {notifTab === 'unread' ? 'Tudo lido por aqui' : 'Nenhuma notificação lida ainda'}
+                    </p>
                   </div>
                 ) : (
-                  notifications.slice(0, 15).map((notif: AppNotification) => (
-                    <button
+                  visibleNotifications.slice(0, 30).map((notif: AppNotification) => (
+                    <div
                       key={notif.id}
-                      onClick={() => markRead(notif.id)}
-                      className={`w-full flex items-start gap-3 p-2.5 rounded-xl transition-colors duration-150 text-left text-xs group ${
+                      className={`flex items-start gap-2 rounded-xl transition-colors duration-150 ${
                         notif.is_read ? 'hover:bg-white/[0.04]' : 'bg-white/[0.04] hover:bg-white/[0.07]'
                       }`}
                     >
-                      {/* Avatar / Initials */}
-                      <div className="shrink-0 mt-0.5">
-                        {notif.actor_avatar_url ? (
-                          <img
-                            src={notif.actor_avatar_url}
-                            alt={notif.actor_name}
-                            className="w-7 h-7 rounded-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-7 h-7 rounded-full bg-brand flex items-center justify-center text-white font-bold text-[11px]">
-                            {notif.actor_initials || notif.actor_name.slice(0, 2).toUpperCase()}
-                          </div>
-                        )}
-                      </div>
+                      <button
+                        onClick={() => openNotification(notif)}
+                        className="flex-1 min-w-0 flex items-start gap-3 p-2.5 text-left text-xs rounded-xl"
+                        title={notif.task_id ? 'Abrir tarefa' : undefined}
+                      >
+                        {/* Avatar / Initials */}
+                        <div className="shrink-0 mt-0.5">
+                          {notif.actor_avatar_url ? (
+                            <img
+                              src={notif.actor_avatar_url}
+                              alt={notif.actor_name}
+                              className="w-7 h-7 rounded-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-7 h-7 rounded-full bg-brand flex items-center justify-center text-white font-bold text-[11px]">
+                              {notif.actor_initials || notif.actor_name.slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                        </div>
 
-                      <div className="flex-1 min-w-0">
-                        <p className={`leading-snug ${notif.is_read ? 'text-fg-muted' : 'text-white'}`}>
-                          {(() => {
-                            const { action, rest } = getNotificationParts(notif);
-                            return (
-                              <>
-                                <span className={`font-semibold ${notif.is_read ? 'text-brand/70' : 'text-brand'}`}>
-                                  {notif.actor_name}{action ? ` ${action}` : ''}
-                                </span>{' '}
-                                {rest}
-                              </>
-                            );
-                          })()}
-                        </p>
-                        <span className="text-[11px] text-[#606060] mt-0.5 block">
-                          {new Date(notif.created_at).toLocaleString('pt-BR', {
-                            day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
-                          })}
-                        </span>
-                      </div>
+                        <div className="flex-1 min-w-0">
+                          <p className={`leading-snug ${notif.is_read ? 'text-fg-muted' : 'text-white'}`}>
+                            {(() => {
+                              const { action, rest } = getNotificationParts(notif);
+                              return (
+                                <>
+                                  <span className={`font-semibold ${notif.is_read ? 'text-brand/70' : 'text-brand'}`}>
+                                    {notif.actor_name}{action ? ` ${action}` : ''}
+                                  </span>{' '}
+                                  {rest}
+                                </>
+                              );
+                            })()}
+                          </p>
+                          <span className="text-[11px] text-[#606060] mt-0.5 block">
+                            {new Date(notif.created_at).toLocaleString('pt-BR', {
+                              day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+                            })}
+                          </span>
+                        </div>
+                      </button>
 
-                      {/* Dot não lida */}
+                      {/* Marcar como lida sem abrir a tarefa */}
                       {!notif.is_read && (
-                        <span className="w-2 h-2 rounded-full bg-brand shrink-0 mt-1.5" />
+                        <button
+                          onClick={() => markRead(notif.id)}
+                          className="shrink-0 self-center mr-2 flex items-center gap-1 px-2 py-1 rounded-lg border border-brand/30 bg-brand/10 text-brand text-[11px] font-bold hover:bg-brand hover:text-white transition-colors duration-150"
+                          aria-label={`Marcar como lida: ${notif.actor_name}`}
+                          title="Marcar como lida"
+                        >
+                          <Check className="w-3 h-3" />
+                          LIDO
+                        </button>
                       )}
-                    </button>
+                    </div>
                   ))
                 )}
               </div>
