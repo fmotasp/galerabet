@@ -12,7 +12,9 @@ import {
   fetchNotifications,
   markNotificationRead,
   markAllNotificationsRead,
+  getNotificationLabel,
 } from '../lib/notificationsService';
+import { setAppBadge, announceNotification } from '../lib/nativeBridge';
 
 // ─────────────────────────────────────────────────────────────
 // Context shape
@@ -95,6 +97,7 @@ export const NotificationsProvider: React.FC<{
             created_at: payload.new.created_at,
           };
           setNotifications((prev) => [newNotif, ...prev.slice(0, 39)]);
+          announceNotification(newNotif.actor_name, getNotificationLabel(newNotif));
         }
       )
       .on(
@@ -140,7 +143,12 @@ export const NotificationsProvider: React.FC<{
     markAllNotificationsRead(recipientId);
   }, [recipientId]);
 
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const unreadCount = recipientId ? notifications.filter((n) => !n.is_read).length : 0;
+
+  // Número de não lidas no ícone do app de Mac (Dock)
+  useEffect(() => {
+    setAppBadge(unreadCount);
+  }, [unreadCount]);
 
   return (
     <NotificationsContext.Provider

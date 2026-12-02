@@ -14,11 +14,13 @@ import {
   Radio,
   Camera,
   Loader2,
+  X,
+  CheckCheck,
 } from 'lucide-react';
 import { uploadEmployeeAvatarToDrive } from '../../lib/googleDrive';
 import { useApp } from '../../context/AppContext';
 import { useNotifications } from '../../context/NotificationsContext';
-import { getNotificationLabel, AppNotification } from '../../lib/notificationsService';
+import { getNotificationParts, AppNotification } from '../../lib/notificationsService';
 import { supabase } from '../../lib/supabase';
 import { useDropdownA11y } from '../../hooks/useDropdownA11y';
 
@@ -97,7 +99,7 @@ export const Header: React.FC = () => {
   }, []);
 
   return (
-    <header className="h-14 px-4 sm:px-8 border-b border-line bg-surface/90 backdrop-blur-md sticky top-0 z-30 flex items-center justify-between">
+    <header className="h-14 px-4 sm:px-8 border-b border-line bg-surface/90 backdrop-blur-md sticky top-0 z-50 flex items-center justify-between">
       {/* Left section: Mobile Logo (since Sidebar is now bottom nav) */}
       <div className="flex items-center gap-3">
         <div 
@@ -146,31 +148,35 @@ export const Header: React.FC = () => {
           {isNotifOpen && (
             <div data-menu
               id="notifications-popover"
-              className="absolute right-0 mt-2 w-80 sm:w-96 bg-raised rounded-2xl shadow-xl border border-white/5 p-4 z-50 animate-in fade-in zoom-in-95 duration-150"
+              className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-[24rem] bg-raised rounded-2xl shadow-2xl shadow-black/50 border border-white/5 p-4 z-50 animate-in fade-in zoom-in-95 duration-150"
             >
-              <div className="flex items-center justify-between pb-3 border-b border-white/5 mb-3">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-white text-sm">NOTIFICAÇÕES</span>
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/5 mb-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-bold text-white text-sm whitespace-nowrap">Notificações</span>
                   {unreadCount > 0 && (
-                    <span className="text-xs bg-brand/15 text-brand border border-brand/30 font-semibold px-2 py-0.5 rounded-full">
-                      {unreadCount} {unreadCount === 1 ? 'nova' : 'novas'}
+                    <span className="text-[11px] bg-brand/15 text-brand border border-brand/30 font-semibold px-2 py-0.5 rounded-full whitespace-nowrap tabular-nums">
+                      {unreadCount > 99 ? '99+' : unreadCount} {unreadCount === 1 ? 'nova' : 'novas'}
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1 shrink-0">
                   {unreadCount > 0 && (
                     <button
                       onClick={markAllRead}
-                      className="text-xs text-brand hover:opacity-80 font-semibold transition-opacity"
+                      className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-brand hover:bg-brand/10 font-semibold whitespace-nowrap transition-colors duration-150"
+                      title="Marcar todas como lidas"
                     >
-                      Marcar todas como lidas
+                      <CheckCheck className="w-3.5 h-3.5" />
+                      Marcar lidas
                     </button>
                   )}
                   <button
                     onClick={() => setIsNotifOpen(false)}
-                    className="text-xs text-fg-subtle hover:text-white transition-colors duration-150"
+                    className="p-1.5 rounded-lg text-fg-subtle hover:text-white hover:bg-line transition-colors duration-150"
+                    aria-label="Fechar notificações"
+                    title="Fechar"
                   >
-                    Fechar
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -187,7 +193,7 @@ export const Header: React.FC = () => {
                       key={notif.id}
                       onClick={() => markRead(notif.id)}
                       className={`w-full flex items-start gap-3 p-2.5 rounded-xl transition-colors duration-150 text-left text-xs group ${
-                        notif.is_read ? 'hover:bg-raised' : 'bg-raised hover:bg-line'
+                        notif.is_read ? 'hover:bg-white/[0.04]' : 'bg-white/[0.04] hover:bg-white/[0.07]'
                       }`}
                     >
                       {/* Avatar / Initials */}
@@ -207,8 +213,17 @@ export const Header: React.FC = () => {
 
                       <div className="flex-1 min-w-0">
                         <p className={`leading-snug ${notif.is_read ? 'text-fg-muted' : 'text-white'}`}>
-                          <span className="font-semibold">{notif.actor_name}</span>{' '}
-                          {getNotificationLabel(notif)}
+                          {(() => {
+                            const { action, rest } = getNotificationParts(notif);
+                            return (
+                              <>
+                                <span className={`font-semibold ${notif.is_read ? 'text-brand/70' : 'text-brand'}`}>
+                                  {notif.actor_name}{action ? ` ${action}` : ''}
+                                </span>{' '}
+                                {rest}
+                              </>
+                            );
+                          })()}
                         </p>
                         <span className="text-[11px] text-[#606060] mt-0.5 block">
                           {new Date(notif.created_at).toLocaleString('pt-BR', {

@@ -134,23 +134,31 @@ export async function markAllNotificationsRead(recipientId: string): Promise<voi
 }
 
 /**
+ * Separa a notificação em ação (verbo, destacado na interface) e o restante do texto.
+ */
+export function getNotificationParts(n: AppNotification): { action: string; rest: string } {
+  switch (n.type) {
+    case 'task_status_changed':
+      return { action: 'moveu', rest: `"${n.task_title}"${n.detail ? ` ${n.detail}` : ''}` };
+    case 'task_comment_added':
+      return { action: 'comentou em', rest: `"${n.task_title}"${n.detail ? `: "${n.detail}"` : ''}` };
+    case 'task_member_added':
+      return { action: 'te adicionou', rest: `à tarefa "${n.task_title}"` };
+    case 'task_overdue':
+      return { action: 'avisou:', rest: `a tarefa "${n.task_title}" está atrasada` };
+    case 'task_created':
+      return { action: 'criou a tarefa', rest: `"${n.task_title}"${n.detail ? ` no projeto ${n.detail}` : ''}` };
+    case 'task_flagged':
+      return { action: 'marcou como urgente', rest: `"${n.task_title}"` };
+    default:
+      return { action: '', rest: n.detail || 'nova atividade' };
+  }
+}
+
+/**
  * Retorna a label legível para cada tipo de notificação.
  */
 export function getNotificationLabel(n: AppNotification): string {
-  switch (n.type) {
-    case 'task_status_changed':
-      return `moveu "${n.task_title}"${n.detail ? ` ${n.detail}` : ''}`;
-    case 'task_comment_added':
-      return `comentou em "${n.task_title}"${n.detail ? `: "${n.detail}"` : ''}`;
-    case 'task_member_added':
-      return `te adicionou à tarefa "${n.task_title}"`;
-    case 'task_overdue':
-      return `a tarefa "${n.task_title}" está atrasada`;
-    case 'task_created':
-      return `criou a tarefa "${n.task_title}"${n.detail ? ` no projeto ${n.detail}` : ''}`;
-    case 'task_flagged':
-      return `marcou "${n.task_title}" como urgente`;
-    default:
-      return n.detail || 'nova atividade';
-  }
+  const { action, rest } = getNotificationParts(n);
+  return action ? `${action} ${rest}` : rest;
 }
