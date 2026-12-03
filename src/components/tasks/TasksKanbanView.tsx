@@ -61,6 +61,13 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragOverColumnId, setDragOverColumnId] = useState<string | null>(null);
 
+  // Tarefas movidas para uma coluna ficam fixas no topo dela (a mais recente primeiro)
+  const [pinnedTaskIds, setPinnedTaskIds] = useState<string[]>([]);
+  const moveToColumnTop = (taskId: string, columnId: TaskStatus) => {
+    setPinnedTaskIds((prev) => [taskId, ...prev.filter((id) => id !== taskId)]);
+    moveTaskStatus(taskId, columnId);
+  };
+
   // Região aria-live: leitores de tela anunciam o resultado de movimentos feitos pelo teclado
   const [liveMessage, setLiveMessage] = useState('');
   const announce = (message: string) => {
@@ -139,7 +146,16 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
       {columns.map((col) => {
         const columnTasks = filteredTasks
           .filter((t) => t.status === col.id)
-          .sort(compareTaskDueDatesAscending);
+          .sort((a, b) => {
+            const pa = pinnedTaskIds.indexOf(a.id);
+            const pb = pinnedTaskIds.indexOf(b.id);
+            if (pa !== -1 || pb !== -1) {
+              if (pa === -1) return 1;
+              if (pb === -1) return -1;
+              return pa - pb;
+            }
+            return compareTaskDueDatesAscending(a, b);
+          });
 
         const isCollapsed = columnTasks.length === 0 && dragOverColumnId !== col.id;
 
@@ -190,7 +206,7 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
               setDragOverColumnId(null);
               const taskId = e.dataTransfer.getData('text/plain') || draggedTaskId;
               if (taskId) {
-                moveTaskStatus(taskId, col.id);
+                moveToColumnTop(taskId, col.id);
               }
               setDraggedTaskId(null);
             }}
@@ -301,7 +317,7 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
                       // Alt + ←/→ com o card focado: mesma ação do arrastar, para quem usa teclado
                       const target = columns[columns.findIndex((c) => c.id === col.id) + direction];
                       if (!target) return;
-                      moveTaskStatus(task.id, target.id as TaskStatus);
+                      moveToColumnTop(task.id, target.id as TaskStatus);
                       announce(`Tarefa ${task.title} movida para ${target.label}`);
                       // O card é remontado na nova coluna: devolve o foco a ele
                       setTimeout(() => document.querySelector<HTMLElement>(`[data-task-id="${task.id}"]`)?.focus(), 150);
