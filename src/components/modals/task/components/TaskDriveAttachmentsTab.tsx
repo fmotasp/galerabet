@@ -14,6 +14,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { Task, TaskAttachment } from '../../../../types';
+import { collectDroppedFiles, getFileRelativePath } from '../../../../lib/droppedFiles';
 
 export const TaskDriveAttachmentsTab: React.FC<{
   editingTask: Task;
@@ -63,6 +64,7 @@ export const TaskDriveAttachmentsTab: React.FC<{
   addToast,
 }) => {
   const attachmentFileInputRef = useRef<HTMLInputElement>(null);
+  const attachmentFolderInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -81,9 +83,9 @@ export const TaskDriveAttachmentsTab: React.FC<{
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      setSelectedAttachmentFiles(Array.from(e.dataTransfer.files));
-    }
+    collectDroppedFiles(e.dataTransfer).then((files) => {
+      if (files.length > 0) setSelectedAttachmentFiles(files);
+    });
   };
 
   return (
@@ -151,6 +153,13 @@ export const TaskDriveAttachmentsTab: React.FC<{
             onChange={(e) => setSelectedAttachmentFiles(Array.from(e.target.files || []))}
             className="hidden"
           />
+          <input
+            type="file"
+            ref={attachmentFolderInputRef}
+            webkitdirectory=""
+            onChange={(e) => setSelectedAttachmentFiles(Array.from(e.target.files || []))}
+            className="hidden"
+          />
           <div className="flex flex-col items-center justify-center gap-1.5 text-white">
             <Paperclip className="w-6 h-6 text-brand group-hover:scale-110 transition-transform" />
             {selectedAttachmentFiles.length > 0 ? (
@@ -158,7 +167,7 @@ export const TaskDriveAttachmentsTab: React.FC<{
                 <div>📁 {selectedAttachmentFiles.length} arquivo(s) selecionado(s):</div>
                 <ul className="text-[11px] text-white list-disc list-inside text-left max-w-xs mx-auto">
                   {selectedAttachmentFiles.slice(0, 5).map((f) => (
-                    <li key={f.name} className="truncate">{f.name} ({(f.size / (1024 * 1024)).toFixed(2)} MB)</li>
+                    <li key={getFileRelativePath(f)} className="truncate">{getFileRelativePath(f)} ({(f.size / (1024 * 1024)).toFixed(2)} MB)</li>
                   ))}
                   {selectedAttachmentFiles.length > 5 && <li>e mais {selectedAttachmentFiles.length - 5} arquivos...</li>}
                 </ul>
@@ -166,11 +175,21 @@ export const TaskDriveAttachmentsTab: React.FC<{
             ) : (
               <div className="flex flex-col items-center">
                 <span className="text-xs font-bold text-white group-hover:text-brand transition-colors mt-1">
-                  {isDragging ? 'Solte os arquivos aqui...' : 'Clique ou arraste arquivos para cá'}
+                  {isDragging ? 'Solte os arquivos aqui...' : 'Clique ou arraste arquivos e pastas para cá'}
                 </span>
                 <span className="text-xs text-slate-400 mt-1">
                   (ZIP, Imagens, PSD, Vídeos, PDF, Docs, etc.)
                 </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    attachmentFolderInputRef.current?.click();
+                  }}
+                  className="text-xs font-bold text-brand hover:underline mt-2 cursor-pointer"
+                >
+                  Ou escolher uma pasta
+                </button>
                 <span className="text-xs text-slate-500 mt-1">
                   Arquivos são sincronizados com a pasta da demanda no Google Drive
                 </span>

@@ -4,7 +4,8 @@
 
 type NativeMessage =
   | { type: 'badge'; count: number }
-  | { type: 'newNotification'; title: string; body: string };
+  | { type: 'newNotification'; title: string; body: string }
+  | { type: 'driveToken' };
 
 interface WebkitBridge {
   messageHandlers?: { rspNative?: { postMessage: (msg: NativeMessage) => void } };
@@ -34,4 +35,29 @@ export function setAppBadge(count: number) {
 /** Avisa o app que chegou uma notificação nova (o ícone pula no Dock se o app estiver em segundo plano). */
 export function announceNotification(title: string, body: string) {
   nativeHandler()?.postMessage({ type: 'newNotification', title, body });
+}
+
+/**
+ * Pede ao app de Mac um token do Google Drive (o app já está logado na aba RSP Drive).
+ * Evita o popup de login do Google, que não funciona dentro do app (abre no navegador e nunca volta).
+ * Devolve null se o app ainda não está logado no Drive: nesse caso ele leva o usuário para a aba Drive.
+ */
+export function requestNativeDriveToken(): Promise<{ token: string; expiresAt: number } | null> {
+  const handler = nativeHandler();
+  if (!handler) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const w = window as unknown as {
+      __rspDriveToken?: (token: string | null, expiresInSec?: number) => void;
+    };
+    const timer = setTimeout(() => {
+      w.__rspDriveToken = undefined;
+      resolve(null);
+    }, 8000);
+    w.__rspDriveToken = (token, expiresInSec) => {
+      clearTimeout(timer);
+      w.__rspDriveToken = undefined;
+      resolve(token ? { token, expiresAt: Date.now() + (expiresInSec ?? 3000) * 1000 } : null);
+    };
+    handler.postMessage({ type: 'driveToken' });
+  });
 }

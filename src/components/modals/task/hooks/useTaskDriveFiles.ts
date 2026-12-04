@@ -8,6 +8,7 @@ import {
 } from '../../../../lib/googleDrive';
 import { fetchFileAsBytes, triggerBlobDownload } from '../../../../lib/zipUtils';
 import { promptDialog } from '../../../../lib/dialogs';
+import { getFileRelativeDir } from '../../../../lib/droppedFiles';
 
 export const useTaskDriveFiles = ({
   editingTask,
@@ -84,7 +85,7 @@ export const useTaskDriveFiles = ({
 
         let driveFileId = '';
         if (driveFolderId) {
-          const uploadRes = await uploadFileToDrive(file, driveFolderId, isPsd ? 'psd' : 'final');
+          const uploadRes = await uploadFileToDrive(file, driveFolderId, isPsd ? 'psd' : 'final', undefined, getFileRelativeDir(file));
           if (uploadRes) {
             driveFileId = uploadRes.id;
           }

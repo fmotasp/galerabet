@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { isNativeApp, requestNativeDriveToken } from './nativeBridge';
 
 // Google Drive Configuration & Helpers
 export const GOOGLE_DRIVE_CONFIG = {
@@ -70,6 +71,17 @@ export const loadGoogleApi = (): Promise<boolean> => {
 // Request OAuth token for drive operations
 export const requestDriveToken = (clientId?: string): Promise<string | null> => {
   return new Promise((resolve) => {
+    // Dentro do app de Mac o popup do Google não funciona: usa o login do próprio app (aba RSP Drive)
+    if (isNativeApp()) {
+      requestNativeDriveToken().then((res) => {
+        if (res) {
+          localStorage.setItem('spine_google_access_token', res.token);
+          localStorage.setItem('spine_google_token_expiry', String(res.expiresAt));
+        }
+        resolve(res?.token ?? null);
+      });
+      return;
+    }
     const cId = clientId || GOOGLE_DRIVE_CONFIG.CLIENT_ID;
     if (!cId) {
       console.warn('Google Client ID not configured');
@@ -127,6 +139,26 @@ export const requestDriveToken = (clientId?: string): Promise<string | null> => 
   });
 };
 
+// Pede ao servidor (função drive-token) um token renovado, sem nenhum login do usuário.
+let serverTokenInFlight: Promise<string | null> | null = null;
+const requestServerDriveToken = (): Promise<string | null> => {
+  if (serverTokenInFlight) return serverTokenInFlight;
+  serverTokenInFlight = (async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke('drive-token');
+      if (error || !data?.access_token) return null;
+      localStorage.setItem('spine_google_access_token', data.access_token);
+      localStorage.setItem('spine_google_token_expiry', String(data.expires_at || Date.now() + 3500 * 1000));
+      return data.access_token as string;
+    } catch {
+      return null;
+    } finally {
+      setTimeout(() => { serverTokenInFlight = null; }, 5000);
+    }
+  })();
+  return serverTokenInFlight;
+};
+
 // Get stored access token or optionally request one interactively
 export const getValidAccessToken = async (
   clientId?: string,
@@ -158,6 +190,10 @@ export const getValidAccessToken = async (
   } catch (err) {
     console.warn('Could not check Supabase for Google token:', err);
   }
+
+  // Renovação silenciosa no servidor (sem pedir login). Se não estiver configurada, cai no popup.
+  const serverToken = await requestServerDriveToken();
+  if (serverToken) return serverToken;
 
   // Only open the OAuth popup window if explicitly requested by user interaction
   if (interactive) {
@@ -197,8 +233,9 @@ const driveFetch = async (
   if (response.status === 401) {
     console.warn('Google Drive token expired or invalid (401).');
     localStorage.removeItem('spine_google_access_token');
+    localStorage.removeItem('spine_google_token_expiry');
     if (interactive) {
-      const newToken = await requestDriveToken();
+      const newToken = (await requestServerDriveToken()) || (await requestDriveToken());
       if (newToken) {
         const retryHeaders = {
           ...(options.headers || {}),
@@ -420,12 +457,16 @@ export const createDriveFolder = async (
   }
 };
 
+// Cache de subpastas já criadas durante envios de pastas (evita consultas repetidas ao Drive)
+const uploadFolderCache = new Map<string, string>();
+
 // Upload a file directly to the appropriate subfolder inside the task folder
 export const uploadFileToDrive = async (
   arg1: any,
   arg2: any,
   fileType: 'reference' | 'final' | 'general' | 'psd' | 'briefing' = 'general',
-  accessToken?: string
+  accessToken?: string,
+  relativeDir: string = ''
 ): Promise<DriveFileItem | null> => {
   try {
     // Normaliza ordem de argumentos caso venha invertido (ex: folderId, file)
@@ -450,15 +491,28 @@ export const uploadFileToDrive = async (
       (file.type && (file.type === 'image/vnd.adobe.photoshop' || file.type.includes('photoshop')));
 
     // Determine appropriate subfolder: Briefing, PSD, or Arquivos Entregues
+    // Arquivos vindos de uma pasta mantêm a estrutura dela dentro da subpasta (sem separar PSDs)
     const subfolderName =
       fileType === 'reference' || fileType === 'briefing'
         ? 'Briefing'
-        : isPsd
+        : isPsd && !relativeDir
         ? 'PSD'
         : 'Arquivos Entregues';
 
     const subfolder = await getOrCreateTaskSubfolder(taskFolderId, subfolderName, accessToken, true);
-    const targetFolderId = subfolder ? subfolder.id : taskFolderId;
+    let targetFolderId = subfolder ? subfolder.id : taskFolderId;
+
+    for (const segment of relativeDir.split('/').filter(Boolean)) {
+      const cacheKey = `${targetFolderId}/${segment}`;
+      let childId = uploadFolderCache.get(cacheKey);
+      if (!childId) {
+        const child = await getOrCreateTaskSubfolder(targetFolderId, segment, accessToken, true);
+        if (!child) break;
+        childId = child.id;
+        uploadFolderCache.set(cacheKey, childId);
+      }
+      targetFolderId = childId;
+    }
 
     const metadata = {
       name: file.name,
