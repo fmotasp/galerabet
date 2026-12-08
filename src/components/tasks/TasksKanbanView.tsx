@@ -87,6 +87,9 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
     // Only initiate canvas drag if clicking background (not buttons/inputs/cards click)
     const target = e.target as HTMLElement;
     if (target.closest('button') || target.closest('input') || target.closest('select')) return;
+    // Em cima de um card quem manda é o arrastar do card: o preventDefault do arrasto do quadro
+    // cancela o drag nativo no WebKit (Safari e app de Mac)
+    if (target.closest('[draggable="true"]')) return;
     setIsDragging(true);
     setStartX(e.pageX - kanbanRef.current.offsetLeft);
     setScrollLeft(kanbanRef.current.scrollLeft);
