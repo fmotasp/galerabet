@@ -6,6 +6,7 @@ import { Modal } from '../ui';
 import { confirmDialog, alertDialog } from '../../lib/dialogs';
 import { normalizeHex, sanitizeHexInput } from '../../lib/colorUtils';
 import { usePermissions } from '../../hooks/usePermissions';
+import { Restricted } from '../ui/Restricted';
 import { ACTIVE_CLIENT_STATUS, INACTIVE_CLIENT_STATUS, isClientInactive } from '../../lib/clientStatus';
 
 // Figma · Novo cliente: rótulo 13, campo rounded-xl bg-canvas px-3.5 py-3, títulos de seção em rosa
@@ -239,7 +240,8 @@ export const ProjectModal: React.FC = () => {
       description="Dados, paleta e materiais oficiais da marca"
       footer={
         <>
-          {editingProject && canDeleteClient ? (
+          {editingProject ? (
+            <Restricted allowed={canDeleteClient} align="left">
             <button
               type="button"
               onClick={async () => {
@@ -253,6 +255,7 @@ export const ProjectModal: React.FC = () => {
               <Trash2 className="w-4 h-4" aria-hidden="true" />
               Excluir cliente
             </button>
+            </Restricted>
           ) : (
             <span />
           )}

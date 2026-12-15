@@ -7,6 +7,7 @@ import { useEmployees } from '../../context/EmployeesContext';
 import { Avatar, Button, PageHeader } from '../ui';
 import { confirmDialog } from '../../lib/dialogs';
 import { usePermissions } from '../../hooks/usePermissions';
+import { Restricted } from '../ui/Restricted';
 
 /** "12 dez" a partir da data ISO. */
 const formatShortDate = (iso?: string) => {
@@ -21,6 +22,8 @@ interface RowMenuItem {
   icon: React.ReactNode;
   onClick: () => void;
   danger?: boolean;
+  /** Sem permissão: aparece cinza e avisa ao clicar. */
+  allowed?: boolean;
 }
 
 /** Menu "..." no fim da linha (Figma). Chama as mesmas ações de antes. */
@@ -52,8 +55,8 @@ const RowMenu: React.FC<{ label: string; items: RowMenuItem[] }> = ({ label, ite
             className="absolute right-0 top-9 z-40 min-w-[180px] rounded-2xl bg-popover border !border-line-strong p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.45)]"
           >
             {items.map((item) => (
+              <Restricted key={item.label} allowed={item.allowed !== false} className="w-full" align="right">
               <button
-                key={item.label}
                 type="button"
                 role="menuitem"
                 onClick={() => {
@@ -67,6 +70,7 @@ const RowMenu: React.FC<{ label: string; items: RowMenuItem[] }> = ({ label, ite
                 <span className="shrink-0 [&_svg]:w-3.5 [&_svg]:h-3.5">{item.icon}</span>
                 {item.label}
               </button>
+              </Restricted>
             ))}
           </div>
         </>
@@ -239,9 +243,7 @@ export const SuggestionsView: React.FC = () => {
             done
               ? { label: 'Reabrir', icon: <RotateCcw />, onClick: () => handleToggle(suggestion) }
               : { label: 'Marcar como concluída', icon: <CheckCircle2 />, onClick: () => handleToggle(suggestion) },
-            ...(canDelete
-              ? [{ label: 'Excluir', icon: <Trash2 />, danger: true, onClick: () => handleDelete(suggestion.id) }]
-              : []),
+            { label: 'Excluir', icon: <Trash2 />, danger: true, allowed: canDelete, onClick: () => handleDelete(suggestion.id) },
           ]}
         />
       </div>

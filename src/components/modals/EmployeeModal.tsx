@@ -643,11 +643,15 @@ export const EmployeeModal: React.FC = () => {
               onChange={(e) => setFormData({ ...formData, role: e.target.value as CargoId })}
               className={fieldCls}
             >
-              {CARGOS.filter((c) => c.id !== 'admin' || formData.role === 'admin' || currentUserIsAdmin).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
+              {CARGOS.map((c) => {
+                // Só um Admin pode dar o cargo de Admin: para os outros a opção aparece bloqueada.
+                const locked = c.id === 'admin' && formData.role !== 'admin' && !currentUserIsAdmin;
+                return (
+                  <option key={c.id} value={c.id} disabled={locked}>
+                    {locked ? `${c.label} · sem autorização` : c.label}
+                  </option>
+                );
+              })}
             </select>
             <p className="mt-1.5 text-xs text-fg-muted">O cargo define quais páginas a pessoa vê e o que pode criar, editar e excluir.</p>
           </div>

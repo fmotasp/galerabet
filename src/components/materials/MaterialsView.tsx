@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useApp, useProjects } from '../../context/AppContext';
 import { usePermissions } from '../../hooks/usePermissions';
+import { Restricted } from '../ui/Restricted';
 import {
   dominantColorFromPixels,
   hexToRgb,
@@ -296,8 +297,13 @@ const BrandCover: React.FC<{ brand: Brand; onOpen: () => void }> = ({ brand, onO
 };
 
 /** Página da marca, no estilo de um manual de identidade. */
-/** onEdit ausente = o cargo só visualiza (sem "Editar marca" nem atalhos de cadastro). */
-const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit?: () => void }> = ({ brand, onBack, onEdit }) => {
+/** canEdit falso = os botões de edição aparecem cinza e avisam que o cargo não tem autorização. */
+const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit: () => void; canEdit: boolean }> = ({
+  brand,
+  onBack,
+  onEdit,
+  canEdit,
+}) => {
   const { addToast } = useApp();
   const accent = useBrandAccent(brand);
   const onAccent = readableTextOn(accent);
@@ -346,7 +352,7 @@ const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit?: () => voi
               {brand.fonts.length > 0 && <span className="rounded-full bg-black/20 px-3 py-1">{brand.fonts.length} {brand.fonts.length === 1 ? 'fonte' : 'fontes'}</span>}
             </div>
           </div>
-          {onEdit && (
+          <Restricted allowed={canEdit} className="self-start sm:self-center" align="right">
           <button
             type="button"
             onClick={onEdit}
@@ -354,7 +360,7 @@ const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit?: () => voi
           >
             <Pencil className="w-4 h-4" /> Editar marca
           </button>
-          )}
+          </Restricted>
         </div>
       </section>
 
@@ -366,11 +372,8 @@ const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit?: () => voi
               <h2 className="text-[15px] font-semibold text-white">Cores da marca</h2>
               {brand.colors.length > 0 && <span className="text-[11px] text-fg-subtle">Clique para copiar o HEX ou o RGB</span>}
             </div>
-            {brand.colors.length === 0 && !onEdit ? (
-              <p className="rounded-2xl border border-dashed border-line-strong py-8 text-center text-[13px] text-fg-muted">
-                Paleta de {client.name} ainda não cadastrada
-              </p>
-            ) : brand.colors.length === 0 ? (
+            {brand.colors.length === 0 ? (
+              <Restricted allowed={canEdit} className="w-full">
               <button
                 type="button"
                 onClick={onEdit}
@@ -378,6 +381,7 @@ const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit?: () => voi
               >
                 <Plus className="w-4 h-4" /> Cadastrar a paleta de {client.name}
               </button>
+              </Restricted>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {brand.colors.map((c, i) => {
@@ -477,19 +481,20 @@ const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit?: () => voi
               <ArrowUpRight className="w-4 h-4 shrink-0 text-fg-subtle group-hover:text-white transition-colors" />
             </a>
           ))}
-          {onEdit && brand.missing.length > 0 && (
+          {brand.missing.length > 0 && (
             <div className="mt-1 flex flex-col gap-2 border-t border-line pt-3">
               <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-subtle">Falta cadastrar</span>
               <div className="flex flex-wrap gap-1.5">
                 {brand.missing.map((m) => (
+                  <Restricted key={m} allowed={canEdit}>
                   <button
-                    key={m}
                     type="button"
                     onClick={onEdit}
                     className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong px-2.5 py-1 text-xs text-fg-muted hover:text-white hover:border-line-hover transition-colors cursor-pointer"
                   >
                     <Plus className="w-3 h-3" /> {m}
                   </button>
+                  </Restricted>
                 ))}
               </div>
             </div>
@@ -550,7 +555,8 @@ export const MaterialsView: React.FC = () => {
         <BrandPage
           brand={opened}
           onBack={() => setOpenId(null)}
-          onEdit={can('materials', 'edit') ? () => openEditor(opened.client) : undefined}
+          onEdit={() => openEditor(opened.client)}
+          canEdit={can('materials', 'edit')}
         />
       </div>
     );

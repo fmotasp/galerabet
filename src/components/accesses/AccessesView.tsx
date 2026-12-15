@@ -32,6 +32,7 @@ import { useApp } from '../../context/AppContext';
 import { confirmDialog } from '../../lib/dialogs';
 import { EmptyState } from '../ui/EmptyState';
 import { usePermissions } from '../../hooks/usePermissions';
+import { Restricted } from '../ui/Restricted';
 import { ErrorState } from '../ui/ErrorState';
 import { Button } from '../ui';
 
@@ -215,11 +216,13 @@ const AccessDetail: React.FC<{
   files?: DriveFileItem[];
   driveStatus?: DriveStatus;
   searchQuery: string;
-  /** Ausente = o cargo não pode editar / excluir. */
-  onEdit?: (a: Access) => void;
-  onDelete?: (id: string) => void;
+  onEdit: (a: Access) => void;
+  onDelete: (id: string) => void;
+  /** Sem permissão: Editar / Excluir aparecem cinza e avisam ao clicar. */
+  canEdit: boolean;
+  canDelete: boolean;
   onBack: () => void;
-}> = ({ access, files, driveStatus, searchQuery, onEdit, onDelete, onBack }) => {
+}> = ({ access, files, driveStatus, searchQuery, onEdit, onDelete, canEdit, canDelete, onBack }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -286,7 +289,6 @@ const AccessDetail: React.FC<{
               {isDrive ? 'Abrir pasta' : 'Abrir site'}
             </Button>
           )}
-          {(onEdit || onDelete) && (
           <div className="relative" ref={menuRef}>
             <button
               type="button"
@@ -300,7 +302,7 @@ const AccessDetail: React.FC<{
             </button>
             {menuOpen && (
               <div role="menu" className="absolute right-0 top-full z-20 mt-1.5 w-40 rounded-xl border border-line bg-popover p-1 shadow-xl">
-                {onEdit && (
+                <Restricted allowed={canEdit} className="w-full" align="right">
                 <button
                   role="menuitem"
                   type="button"
@@ -309,8 +311,8 @@ const AccessDetail: React.FC<{
                 >
                   <Pencil className="w-4 h-4 text-fg-muted" /> Editar
                 </button>
-                )}
-                {onDelete && (
+                </Restricted>
+                <Restricted allowed={canDelete} className="w-full" align="right">
                 <button
                   role="menuitem"
                   type="button"
@@ -322,11 +324,10 @@ const AccessDetail: React.FC<{
                 >
                   <Trash2 className="w-4 h-4" /> Excluir
                 </button>
-                )}
+                </Restricted>
               </div>
             )}
           </div>
-          )}
         </div>
       </div>
 
@@ -634,11 +635,11 @@ export const AccessesView: React.FC = () => {
               />
               <kbd aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-panel px-1.5 py-0.5 font-sans text-[10px] font-medium text-fg-muted">⌘ K</kbd>
             </div>
-            {can('accesses', 'create') && (
+            <Restricted allowed={can('accesses', 'create')} align="right">
               <Button onClick={openNew} leftIcon={<Plus className="w-4 h-4" />}>
                 Novo acesso
               </Button>
-            )}
+            </Restricted>
           </div>
         </div>
       </div>
@@ -742,15 +743,13 @@ export const AccessesView: React.FC = () => {
                 files={driveIndex[selected.id]}
                 driveStatus={driveStatus[selected.id]}
                 searchQuery={searchQuery}
-                onEdit={
-                  can('accesses', 'edit')
-                    ? (a) => {
-                        setEditingAccess(a);
-                        setIsModalOpen(true);
-                      }
-                    : undefined
-                }
-                onDelete={can('accesses', 'delete') ? deleteAccess : undefined}
+                onEdit={(a) => {
+                  setEditingAccess(a);
+                  setIsModalOpen(true);
+                }}
+                onDelete={deleteAccess}
+                canEdit={can('accesses', 'edit')}
+                canDelete={can('accesses', 'delete')}
                 onBack={() => setMobileDetail(false)}
               />
             ) : (

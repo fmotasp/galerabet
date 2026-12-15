@@ -4,6 +4,7 @@ import { Task, SpineStatusConfig } from '../../../../types';
 import { getTaskOverdueDays } from '../../../../lib/taskDateUtils';
 import { getStatusLabel } from '../../../../lib/taskArchive';
 import { RoundIconButton } from '../../../ui/Page';
+import { Restricted } from '../../../ui/Restricted';
 import { TaskModalFormData, TaskReferenceImage, TimelineActionItem } from '../types';
 
 /*
@@ -31,6 +32,8 @@ export const TaskModalHeader: React.FC<{
   onArchiveTask?: () => void;
   onRestoreTask?: () => void;
   onDeleteTask?: () => void;
+  /** Sem permissão: o item aparece cinza e avisa ao clicar. */
+  canDeleteTask?: boolean;
   isArchived?: boolean;
   pendingAction?: 'copy' | 'park' | 'restore' | null;
 }> = ({
@@ -45,6 +48,7 @@ export const TaskModalHeader: React.FC<{
   onArchiveTask,
   onRestoreTask,
   onDeleteTask,
+  canDeleteTask = true,
   isArchived = false,
   pendingAction = null,
 }) => {
@@ -258,18 +262,20 @@ export const TaskModalHeader: React.FC<{
                 {onDeleteTask && (
                   <>
                     <div className="my-1 border-t border-line" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsMoreOpen(false);
-                        onDeleteTask();
-                      }}
-                      className={`${menuItem} text-danger hover:bg-danger-soft`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      Excluir tarefa
-                    </button>
+                    <Restricted allowed={canDeleteTask} className="w-full">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsMoreOpen(false);
+                          onDeleteTask();
+                        }}
+                        className={`${menuItem} text-danger hover:bg-danger-soft`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        Excluir tarefa
+                      </button>
+                    </Restricted>
                   </>
                 )}
               </div>

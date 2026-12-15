@@ -16,7 +16,7 @@ import { TaskMembersStack } from './TaskMembersStack';
 import { confirmDialog } from '../../lib/dialogs';
 import { usePermissions } from '../../hooks/usePermissions';
 import { EmptyState } from '../ui/EmptyState';
-import { Button } from '../ui';
+import { Button, Restricted } from '../ui';
 import { formatTaskDueDate, getTaskClientAndTags, getTaskPriorityBadge } from './TaskKanbanCard';
 
 export interface TasksTableViewProps {
@@ -360,7 +360,7 @@ export const TasksTableView: React.FC<TasksTableViewProps> = React.memo(({
                       {/* Ações */}
                       <td className={`${tdClass} text-right`} onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
-                          {canDeleteTask && (
+                          <Restricted allowed={canDeleteTask} align="right">
                           <button
                             type="button"
                             aria-label="Excluir Demanda"
@@ -374,7 +374,7 @@ export const TasksTableView: React.FC<TasksTableViewProps> = React.memo(({
                           >
                             <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
-                          )}
+                          </Restricted>
                           <button
                             type="button"
                             aria-label="Visualizar Detalhes"

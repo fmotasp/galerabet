@@ -312,7 +312,8 @@ export const TaskModal: React.FC = () => {
           onCopyTask={handleCopyTask}
           onArchiveTask={handleArchiveTask}
           onRestoreTask={handleRestoreTask}
-          onDeleteTask={canDeleteTask ? handleDeleteTask : undefined}
+          onDeleteTask={handleDeleteTask}
+          canDeleteTask={canDeleteTask}
           isArchived={isArchived}
           pendingAction={pendingAction}
         />
