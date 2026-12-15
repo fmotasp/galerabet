@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { driveEmbedUrl, driveThumbnailUrl, isInlineImage, isVideoFile } from './attachmentMedia';
+import { driveEmbedUrl, driveMediaUrl, driveThumbnailUrl, isInlineImage, isVideoFile } from './attachmentMedia';
 
 describe('isVideoFile', () => {
   it('reconhece vídeo pelo mimeType', () => {
@@ -24,6 +24,9 @@ describe('URLs do Drive', () => {
   it('monta miniatura e player', () => {
     expect(driveThumbnailUrl('abc')).toBe('https://drive.google.com/thumbnail?id=abc&sz=w640');
     expect(driveEmbedUrl('abc')).toBe('https://drive.google.com/file/d/abc/preview');
+    expect(driveMediaUrl('abc', 'KEY')).toBe(
+      'https://www.googleapis.com/drive/v3/files/abc?alt=media&supportsAllDrives=true&key=KEY'
+    );
     expect(isInlineImage('data:image/jpeg;base64,xyz')).toBe(true);
     expect(isInlineImage('https://lh3.googleusercontent.com/d/abc')).toBe(false);
     expect(isInlineImage(undefined)).toBe(false);

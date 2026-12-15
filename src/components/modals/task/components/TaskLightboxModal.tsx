@@ -1,11 +1,15 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image as ImageIcon, ExternalLink, X, Play } from 'lucide-react';
-import { MediaPreview } from '../../../../lib/attachmentMedia';
+import { driveEmbedUrl, MediaPreview } from '../../../../lib/attachmentMedia';
 
 export const TaskLightboxModal: React.FC<{
   previewingReference: MediaPreview | null;
   onClose: () => void;
 }> = ({ previewingReference, onClose }) => {
+  // O vídeo toca direto do arquivo; se o navegador não conseguir, cai para o player do Drive.
+  const [useDrivePlayer, setUseDrivePlayer] = useState(false);
+  useEffect(() => setUseDrivePlayer(false), [previewingReference?.url]);
+
   if (!previewingReference) return null;
   const isVideo = previewingReference.kind === 'video';
   const driveFileId = previewingReference.driveFileId;
@@ -60,9 +64,9 @@ export const TaskLightboxModal: React.FC<{
         onClick={(e) => e.stopPropagation()}
         className="relative max-w-4xl max-h-[80vh] flex items-center justify-center rounded-panel overflow-hidden shadow-2xl bg-surface"
       >
-        {isVideo && driveFileId ? (
+        {isVideo && driveFileId && useDrivePlayer ? (
           <iframe
-            src={previewingReference.url}
+            src={driveEmbedUrl(driveFileId)}
             title={previewingReference.name}
             allow="autoplay; fullscreen"
             allowFullScreen
@@ -74,6 +78,7 @@ export const TaskLightboxModal: React.FC<{
             controls
             autoPlay
             playsInline
+            onError={() => driveFileId && setUseDrivePlayer(true)}
             className="max-w-full max-h-[80vh] bg-black"
           />
         ) : (

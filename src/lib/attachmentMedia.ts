@@ -12,7 +12,14 @@ export const isVideoFile = (file: { name?: string; mimeType?: string; url?: stri
 export const driveThumbnailUrl = (driveFileId: string, width = 640) =>
   `https://drive.google.com/thumbnail?id=${driveFileId}&sz=w${width}`;
 
-/** Player embutido do Google Drive (o arquivo bruto do Drive não toca em <video> de outro site). */
+/**
+ * Arquivo do vídeo servido pela API do Drive (arquivo público + chave pública do app).
+ * Aceita pedidos parciais e pode tocar direto num <video>, sem esperar o Drive processar o vídeo.
+ */
+export const driveMediaUrl = (driveFileId: string, apiKey: string) =>
+  `https://www.googleapis.com/drive/v3/files/${driveFileId}?alt=media&supportsAllDrives=true&key=${apiKey}`;
+
+/** Player embutido do Google Drive (reserva: só funciona depois que o Drive processa o vídeo). */
 export const driveEmbedUrl = (driveFileId: string) =>
   `https://drive.google.com/file/d/${driveFileId}/preview`;
 

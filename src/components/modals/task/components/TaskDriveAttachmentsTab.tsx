@@ -17,29 +17,48 @@ import {
 } from 'lucide-react';
 import { Task, TaskAttachment } from '../../../../types';
 import { collectDroppedFiles, getFileRelativePath } from '../../../../lib/droppedFiles';
-import { driveEmbedUrl, driveThumbnailUrl, isInlineImage, isVideoFile, MediaPreview } from '../../../../lib/attachmentMedia';
+import { driveMediaUrl, driveThumbnailUrl, isInlineImage, isVideoFile, MediaPreview } from '../../../../lib/attachmentMedia';
+import { GOOGLE_DRIVE_CONFIG } from '../../../../lib/googleDrive';
 
 /**
  * Prévia de vídeo com botão de play. Usa, nesta ordem: o quadro capturado no envio,
- * a miniatura que o Drive gera (pode levar alguns minutos depois do upload) e, por fim,
- * um fundo escuro. Nunca mostra imagem quebrada.
+ * a miniatura que o Drive gera (pode levar um tempo depois do upload), um quadro lido
+ * do próprio vídeo e, por fim, um fundo escuro. Nunca mostra imagem quebrada.
  */
 const VideoThumb: React.FC<{ name: string; driveFileId: string | null; savedThumb?: string }> = ({ name, driveFileId, savedThumb }) => {
-  const sources = [isInlineImage(savedThumb) ? savedThumb! : '', driveFileId ? driveThumbnailUrl(driveFileId) : ''].filter(Boolean);
+  const sources: { type: 'img' | 'video'; src: string }[] = [];
+  if (isInlineImage(savedThumb)) sources.push({ type: 'img', src: savedThumb! });
+  if (driveFileId) {
+    sources.push({ type: 'img', src: driveThumbnailUrl(driveFileId) });
+    sources.push({ type: 'video', src: `${driveMediaUrl(driveFileId, GOOGLE_DRIVE_CONFIG.API_KEY)}#t=1` });
+  }
   const [index, setIndex] = useState(0);
-  const src = sources[index];
+  const current = sources[index];
+  const next = () => setIndex((i) => i + 1);
+  const mediaClass = 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300';
 
   return (
     <>
-      {src ? (
+      {current?.type === 'img' ? (
         <img
-          key={src}
-          src={src}
+          key={current.src}
+          src={current.src}
           alt={name}
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-          onError={() => setIndex((i) => i + 1)}
+          className={mediaClass}
+          onError={next}
+        />
+      ) : current?.type === 'video' ? (
+        <video
+          key={current.src}
+          src={current.src}
+          muted
+          playsInline
+          preload="metadata"
+          aria-hidden="true"
+          className={`${mediaClass} pointer-events-none`}
+          onError={next}
         />
       ) : (
         <span className="absolute inset-0 bg-gradient-to-br from-[#2a1420] via-[#1a1a1f] to-[#2a1a10]" />
@@ -240,7 +259,12 @@ export const TaskDriveAttachmentsTab: React.FC<{
                   <button
                     type="button"
                     onClick={() =>
-                      onPreview({ name: att.name, url: driveFileId ? driveEmbedUrl(driveFileId) : att.url, kind: 'video', driveFileId })
+                      onPreview({
+                        name: att.name,
+                        url: driveFileId ? driveMediaUrl(driveFileId, GOOGLE_DRIVE_CONFIG.API_KEY) : att.url,
+                        kind: 'video',
+                        driveFileId,
+                      })
                     }
                     className="relative h-[120px] w-full rounded-t-2xl overflow-hidden bg-canvas cursor-pointer group"
                     title="Clique para assistir"
