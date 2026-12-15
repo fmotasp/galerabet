@@ -63,6 +63,15 @@ describe('getPunctuality', () => {
     expect(getPunctuality(makeTask({ status: 'done', dueDate: '2026-05-10', deliveredAt: '2026-05-11T09:00:00' }))).toBe('late');
     expect(getPunctuality(makeTask({ status: 'done', deliveredAt: '2026-05-11T09:00:00' }))).toBe('no_due_date');
   });
+
+  it('não conta tarefa arquivada como atrasada', () => {
+    expect(getPunctuality(makeTask({ status: 'arquivado', dueDate: '2026-05-01', lastMovedAt: new Date('2026-05-20T10:00:00').getTime() }))).toBe('archived');
+    expect(getPunctuality(makeTask({ status: 'nao_postado', dueDate: '2026-05-01', deliveredAt: '2026-05-20T10:00:00' }))).toBe('archived');
+    const m = computeMetrics([makeTask({ status: 'arquivado', dueDate: '2026-05-01', deliveredAt: '2026-05-20T10:00:00' })]);
+    expect(m.lateCount).toBe(0);
+    expect(m.lateTasks).toEqual([]);
+    expect(m.overdueCount).toBe(0);
+  });
 });
 
 describe('computeMetrics', () => {

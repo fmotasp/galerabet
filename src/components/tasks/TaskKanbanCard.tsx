@@ -3,6 +3,7 @@ import { MessageCircle, Paperclip, Copy, Flag, Clock, ListChecks } from 'lucide-
 import { Task, Project, SpineStatusConfig } from '../../types';
 import { getTaskOverdueDays, isTaskCompleted, parseTaskDueDate, wasDeliveredLate } from '../../lib/taskDateUtils';
 import { TaskMembersStack } from './TaskMembersStack';
+import { isArchivedStatus } from '../../lib/taskArchive';
 import { listTaskBriefingFiles } from '../../lib/googleDrive';
 import { useTasks } from '../../context/TasksContext';
 import { buildTaskCopy, fetchTaskCopyContent } from '../../lib/taskCopy';
@@ -429,7 +430,8 @@ export const TaskDueChip: React.FC<{ task: Task }> = ({ task }) => {
       </span>
     );
   }
-  if (task.deliveredAt && isTaskCompleted(task)) {
+  // Arquivada mostra só o prazo, sem selo de entregue/atrasada.
+  if (task.deliveredAt && isTaskCompleted(task) && !isArchivedStatus(task.status)) {
     const late = wasDeliveredLate(task);
     return (
       <span

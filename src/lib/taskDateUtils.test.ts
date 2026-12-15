@@ -4,6 +4,7 @@ import {
   isTaskCompleted,
   isTaskOverdue,
   getTaskOverdueDays,
+  wasDeliveredLate,
 } from './taskDateUtils';
 import { Task } from '../types';
 
@@ -78,5 +79,14 @@ describe('taskDateUtils', () => {
       expect(isTaskOverdue(pastTask)).toBe(true);
       expect(getTaskOverdueDays(pastTask)).toBeGreaterThan(0);
     });
+  });
+});
+
+describe('tarefa arquivada', () => {
+  it('não conta como atrasada nem como entregue com atraso', () => {
+    const archived = { status: 'arquivado', dueDate: '2020-01-01', deliveredAt: '2020-02-01' };
+    expect(isTaskOverdue(archived)).toBe(false);
+    expect(wasDeliveredLate(archived)).toBe(false);
+    expect(wasDeliveredLate({ ...archived, status: 'done' })).toBe(true);
   });
 });

@@ -1,3 +1,6 @@
+import { isArchivedStatus } from './taskArchive';
+
+
 const MONTH_MAP: Record<string, number> = {
   jan: 0,
   janeiro: 0,
@@ -292,6 +295,8 @@ export function isTaskOverdue(
  */
 export function wasDeliveredLate(task: { dueDate?: string; status?: string; deliveredAt?: string }): boolean {
   if (!task.deliveredAt || !isTaskCompleted(task)) return false;
+  // Arquivada não conta como entregue com atraso.
+  if (isArchivedStatus(task.status)) return false;
   
   const due = parseTaskDueDate(task.dueDate);
   if (!due) return false;

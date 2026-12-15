@@ -3,6 +3,7 @@
 // Regra de contagem: cada ponto da demanda conta como uma tarefa (ver sumTaskWeight em lib/taskUtils).
 // Uma demanda de 3 pontos soma 3 em todos os números desta tela.
 import type { Task, SpineStatusConfig } from '../../types';
+import { isArchivedStatus } from '../../lib/taskArchive';
 import { isTaskOverdue, isTaskCompleted, getTaskOverdueDays, parseTaskDueDate } from '../../lib/taskDateUtils';
 import { sumTaskWeight, taskWeight } from '../../lib/taskUtils';
 
@@ -58,10 +59,12 @@ export const isTaskDelivered = (t: Task): boolean => {
 export const getDeliveryDate = (t: Task): Date | null =>
   parseDateSafe(t.deliveredAt) || (t.lastMovedAt ? parseDateSafe(t.lastMovedAt) : null);
 
-export type Punctuality = 'on_time' | 'late' | 'no_due_date' | 'unknown';
+export type Punctuality = 'on_time' | 'late' | 'no_due_date' | 'archived' | 'unknown';
 
-/** Pontualidade de uma demanda entregue. Tolerância: até o fim do dia do prazo. */
+/** Pontualidade de uma demanda entregue. Tolerância: até o fim do dia do prazo. Arquivadas ficam de fora. */
 export const getPunctuality = (t: Task): Punctuality => {
+  // Arquivada saiu do fluxo: não conta como entregue no prazo nem com atraso.
+  if (isArchivedStatus(t.status)) return 'archived';
   const delivery = getDeliveryDate(t);
   if (!delivery) return 'unknown';
   const due = parseTaskDueDate(t.dueDate);
