@@ -4,6 +4,7 @@ import { Avatar } from '../../../ui/Avatar';
 import { Employee, TaskComment } from '../../../../types';
 import { filterMentionCandidates, getActiveMentionQuery, splitMentions } from '../../../../lib/mentions';
 import { linkifyText } from '../../../../lib/linkify';
+import { cargoLabel, resolveCargo } from '../../../../lib/roles';
 
 // "há 2 h", "há 20 min"… como no Figma; a data completa fica no title
 function formatCommentTime(date?: string): { label: string; full: string } {
@@ -51,7 +52,7 @@ export const TaskCommentsSection: React.FC<{
   const [activeIndex, setActiveIndex] = useState(0);
 
   const mentionPeople = useMemo(
-    () => employees.filter((e) => e.name && e.name.trim()).map((e) => ({ id: e.id, name: e.name.trim(), avatarUrl: e.avatarUrl, initials: e.initials, role: e.role })),
+    () => employees.filter((e) => e.name && e.name.trim()).map((e) => ({ id: e.id, name: e.name.trim(), avatarUrl: e.avatarUrl, initials: e.initials, role: cargoLabel(resolveCargo(e)) })),
     [employees]
   );
   const suggestions = useMemo(

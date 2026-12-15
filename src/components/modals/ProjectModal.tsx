@@ -5,6 +5,7 @@ import { Project, BrandColor } from '../../types';
 import { Modal } from '../ui';
 import { confirmDialog, alertDialog } from '../../lib/dialogs';
 import { normalizeHex, sanitizeHexInput } from '../../lib/colorUtils';
+import { usePermissions } from '../../hooks/usePermissions';
 import { ACTIVE_CLIENT_STATUS, INACTIVE_CLIENT_STATUS, isClientInactive } from '../../lib/clientStatus';
 
 // Figma · Novo cliente: rótulo 13, campo rounded-xl bg-canvas px-3.5 py-3, títulos de seção em rosa
@@ -48,6 +49,7 @@ export const ProjectModal: React.FC = () => {
     updateProject,
     deleteProject,
   } = useApp();
+  const canDeleteClient = usePermissions().can('registrations', 'delete');
 
   const logoFileInputRef = useRef<HTMLInputElement>(null);
   const isOpen = isNewProjectModalOpen || editingProject !== null;
@@ -237,7 +239,7 @@ export const ProjectModal: React.FC = () => {
       description="Dados, paleta e materiais oficiais da marca"
       footer={
         <>
-          {editingProject ? (
+          {editingProject && canDeleteClient ? (
             <button
               type="button"
               onClick={async () => {

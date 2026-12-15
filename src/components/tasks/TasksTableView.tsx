@@ -14,6 +14,7 @@ import { Task, TaskStatus, Employee, SpineStatusConfig, Project } from '../../ty
 import { getTaskOverdueDays } from '../../lib/taskDateUtils';
 import { TaskMembersStack } from './TaskMembersStack';
 import { confirmDialog } from '../../lib/dialogs';
+import { usePermissions } from '../../hooks/usePermissions';
 import { EmptyState } from '../ui/EmptyState';
 import { Button } from '../ui';
 import { formatTaskDueDate, getTaskClientAndTags, getTaskPriorityBadge } from './TaskKanbanCard';
@@ -81,6 +82,7 @@ export const TasksTableView: React.FC<TasksTableViewProps> = React.memo(({
   setEditingTask,
   deleteTask,
 }) => {
+  const canDeleteTask = usePermissions().can('tasks', 'delete');
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   const handleObserver = useCallback(
@@ -358,6 +360,7 @@ export const TasksTableView: React.FC<TasksTableViewProps> = React.memo(({
                       {/* Ações */}
                       <td className={`${tdClass} text-right`} onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
+                          {canDeleteTask && (
                           <button
                             type="button"
                             aria-label="Excluir Demanda"
@@ -371,6 +374,7 @@ export const TasksTableView: React.FC<TasksTableViewProps> = React.memo(({
                           >
                             <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
+                          )}
                           <button
                             type="button"
                             aria-label="Visualizar Detalhes"

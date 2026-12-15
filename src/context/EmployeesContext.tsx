@@ -169,6 +169,7 @@ export const EmployeesProvider: React.FC<{
       if (typeof newEmp.currentWorkload === 'number') dbPayload.current_workload = newEmp.currentWorkload;
       if (newEmp.labelId) dbPayload.label_id = newEmp.labelId;
       if (newEmp.labelColor) dbPayload.label_color = newEmp.labelColor;
+      if (newEmp.roleType) dbPayload.role_type = newEmp.roleType;
       if (newEmp.username) dbPayload.username = newEmp.username;
       if (newEmp.location) dbPayload.location = newEmp.location;
       if (typeof newEmp.needsPasswordChange === 'boolean') dbPayload.needs_password_change = newEmp.needsPasswordChange;
@@ -237,6 +238,7 @@ export const EmployeesProvider: React.FC<{
       const payload: any = { id };
       if (updates.name !== undefined) payload.name = updates.name;
       if (updates.role !== undefined) payload.role = updates.role;
+      if (updates.roleType !== undefined) payload.role_type = updates.roleType;
       if (updates.department !== undefined) payload.department = updates.department;
       if (updates.initials !== undefined) payload.initials = updates.initials;
       if (updates.status !== undefined) payload.status = updates.status;

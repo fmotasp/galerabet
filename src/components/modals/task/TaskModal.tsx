@@ -18,6 +18,7 @@ import { confirmDialog } from '../../../lib/dialogs';
 import { useFocusTrap } from '../../../hooks/useFocusTrap';
 import { buildTaskCopy } from '../../../lib/taskCopy';
 import { ARCHIVED_STATUS, isArchivedStatus } from '../../../lib/taskArchive';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 // Apenas estes usuários podem alterar os pontos da demanda; os demais mantêm o padrão (1)
 const POINTS_EDITORS = ['giovanni dias', 'felipe mota'];
@@ -40,6 +41,7 @@ export const TaskModal: React.FC = () => {
     addToast,
     currentUser,
   } = useApp();
+  const canDeleteTask = usePermissions().can('tasks', 'delete');
 
   const canEditPoints = POINTS_EDITORS.some((n) => (currentUser?.name || '').toLowerCase().includes(n));
 
@@ -310,7 +312,7 @@ export const TaskModal: React.FC = () => {
           onCopyTask={handleCopyTask}
           onArchiveTask={handleArchiveTask}
           onRestoreTask={handleRestoreTask}
-          onDeleteTask={handleDeleteTask}
+          onDeleteTask={canDeleteTask ? handleDeleteTask : undefined}
           isArchived={isArchived}
           pendingAction={pendingAction}
         />

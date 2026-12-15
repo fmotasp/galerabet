@@ -16,25 +16,26 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { NavigationTab } from '../../types';
+import { usePermissions } from '../../hooks/usePermissions';
+import { PermissionPage } from '../../lib/roles';
 
 export type NavItem = { id: NavigationTab; label: string; icon: React.ComponentType<{ className?: string }> };
 
-/** Itens da navegação principal. Usados pelas pílulas do topo (desktop) e pela navegação do celular. */
-export const getNavItems = (canManage: boolean): NavItem[] => [
-  { id: 'dashboard', label: 'Painel', icon: LayoutGrid },
-  { id: 'tasks', label: 'Tarefas', icon: ClipboardList },
-  { id: 'files' as NavigationTab, label: 'Arquivos', icon: Folder },
-  { id: 'accesses' as NavigationTab, label: 'Acessos', icon: Key },
-  { id: 'materials', label: 'Material Auxiliar', icon: Palette },
-
-  ...(canManage
-    ? [
-        { id: 'registrations' as NavigationTab, label: 'Cadastros', icon: Layers },
-        { id: 'reports' as NavigationTab, label: 'Relatórios', icon: BarChart3 },
-        { id: 'suggestions' as NavigationTab, label: 'Sugestões', icon: Lightbulb },
-      ]
-    : []),
+/** Itens da navegação principal. Usados pelas pílulas do topo (desktop) e pela navegação do celular.
+ *  Cada item só aparece para quem tem "ver" na página (tabela de cargos em lib/roles). */
+const ALL_NAV_ITEMS: (NavItem & { page: PermissionPage })[] = [
+  { id: 'dashboard', page: 'dashboard', label: 'Painel', icon: LayoutGrid },
+  { id: 'tasks', page: 'tasks', label: 'Tarefas', icon: ClipboardList },
+  { id: 'files' as NavigationTab, page: 'files', label: 'Arquivos', icon: Folder },
+  { id: 'accesses' as NavigationTab, page: 'accesses', label: 'Acessos', icon: Key },
+  { id: 'materials', page: 'materials', label: 'Material Auxiliar', icon: Palette },
+  { id: 'registrations' as NavigationTab, page: 'registrations', label: 'Cadastros', icon: Layers },
+  { id: 'reports' as NavigationTab, page: 'reports', label: 'Relatórios', icon: BarChart3 },
+  { id: 'suggestions' as NavigationTab, page: 'suggestions', label: 'Sugestões', icon: Lightbulb },
 ];
+
+export const getNavItems = (can: (page: PermissionPage) => boolean): NavItem[] =>
+  ALL_NAV_ITEMS.filter((item) => can(item.page)).map(({ page: _page, ...item }) => item);
 
 /**
  * Navegação do celular e tablet (barra de baixo + gaveta).
@@ -46,12 +47,11 @@ export const Sidebar: React.FC = () => {
     setActiveTab,
     isMobileSidebarOpen,
     setIsMobileSidebarOpen,
-    currentUser,
-    isManagerOrAdmin,
   } = useApp();
 
-  const canManage = isManagerOrAdmin(currentUser);
-  const navItems = getNavItems(canManage);
+  const { can } = usePermissions();
+  const canManage = can('settings');
+  const navItems = getNavItems((page) => can(page));
 
   const handleNavClick = (tab: NavigationTab) => {
     setActiveTab(tab);

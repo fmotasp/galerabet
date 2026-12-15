@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { EMPLOYEE_LABEL_COLORS } from '../../lib/employeeColors';
+import { CARGOS, CargoId, cargoLabel, cargoRoleType, resolveCargo } from '../../lib/roles';
 import { Trash2, AlertCircle, Eye, EyeOff, Copy, Check, UsersRound, Loader2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Employee } from '../../types';
@@ -30,6 +31,8 @@ export const EmployeeModal: React.FC = () => {
   } = useApp();
 
   const isOpen = isNewEmployeeModalOpen || editingEmployee !== null;
+  // Só um Admin pode dar o cargo de Admin a alguém.
+  const currentUserIsAdmin = resolveCargo(currentUser) === 'admin';
 
   const [showPassword, setShowPassword] = useState(true);
   const [copiedPassword, setCopiedPassword] = useState(false);
@@ -37,7 +40,7 @@ export const EmployeeModal: React.FC = () => {
     name: '',
     email: '',
     password: '',
-    role: 'Designer',
+    role: 'designer' as CargoId,
     department: 'Design',
     labelColor: 'purple',
   });
@@ -76,7 +79,7 @@ export const EmployeeModal: React.FC = () => {
         name: editingEmployee.name,
         email: editingEmployee.email || '',
         password: currentPassword,
-        role: editingEmployee.role || 'Designer',
+        role: resolveCargo(editingEmployee),
         department: editingEmployee.department || 'Design',
         labelColor: editingEmployee.labelColor || 'purple',
       });
@@ -112,7 +115,7 @@ export const EmployeeModal: React.FC = () => {
         name: '',
         email: '',
         password: '123456',
-        role: 'Designer',
+        role: 'designer' as CargoId,
         department: 'Design',
         labelColor: 'purple',
       });
@@ -245,11 +248,13 @@ export const EmployeeModal: React.FC = () => {
       name: cleanName,
       email: cleanEmail,
       password: cleanPassword || '123456',
-      role: formData.role.trim() || 'Colaborador',
-      department: (formData.department.trim() || 'Design') as Employee['department'],
+      role: cargoLabel(formData.role),
+      roleType: cargoRoleType(formData.role),
+      // A equipe saiu do formulário: quem já tem continua com a sua; quem é novo fica com o nome do cargo.
+      department: (editingEmployee ? formData.department.trim() || cargoLabel(formData.role) : cargoLabel(formData.role)) as Employee['department'],
       initials,
       status: editingEmployee ? editingEmployee.status : ('online' as Employee['status']),
-      tags: [formData.role.trim() || 'COLABORADOR'],
+      tags: [cargoLabel(formData.role).toUpperCase()],
       currentWorkload: editingEmployee ? editingEmployee.currentWorkload : 50,
       assignedTaskCount: editingEmployee ? editingEmployee.assignedTaskCount : 0,
       collaboratorIds: [],
@@ -629,52 +634,24 @@ export const EmployeeModal: React.FC = () => {
             />
           </div>
 
-          <div>
+          <div className="sm:col-span-2">
             <label htmlFor="employee-role" className={labelCls}>Cargo</label>
-            <input
+            <select
               id="employee-role"
-              type="text"
-              list="role-suggestions"
               disabled={isSubmitting}
-              placeholder="Ex: Designer, Video Maker, Gestor, Copywriter..."
               value={formData.role}
-              onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+              onChange={(e) => setFormData({ ...formData, role: e.target.value as CargoId })}
               className={fieldCls}
-            />
-            <datalist id="role-suggestions">
-              <option value="Designer" />
-              <option value="Video Maker" />
-              <option value="Diretor de Arte" />
-              <option value="Motion Designer" />
-              <option value="Copywriter / Redator" />
-              <option value="Gestor" />
-              <option value="Social Media" />
-              <option value="Desenvolvedor Frontend" />
-              <option value="Administrador" />
-            </datalist>
+            >
+              {CARGOS.filter((c) => c.id !== 'admin' || formData.role === 'admin' || currentUserIsAdmin).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1.5 text-xs text-fg-muted">O cargo define quais páginas a pessoa vê e o que pode criar, editar e excluir.</p>
           </div>
 
-          <div>
-            <label htmlFor="employee-department" className={labelCls}>Equipe</label>
-            <input
-              id="employee-department"
-              type="text"
-              list="dept-suggestions"
-              disabled={isSubmitting}
-              placeholder="Ex: Design, Audiovisual, Gestão, Conteúdo..."
-              value={formData.department}
-              onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-              className={fieldCls}
-            />
-            <datalist id="dept-suggestions">
-              <option value="Design" />
-              <option value="Audiovisual" />
-              <option value="Gestão" />
-              <option value="Marketing" />
-              <option value="Conteúdo" />
-              <option value="Tecnologia" />
-            </datalist>
-          </div>
         </div>
 
         {editingEmployee ? (

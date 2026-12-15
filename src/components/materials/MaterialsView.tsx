@@ -17,6 +17,7 @@ import {
   FolderOpen,
 } from 'lucide-react';
 import { useApp, useProjects } from '../../context/AppContext';
+import { usePermissions } from '../../hooks/usePermissions';
 import {
   dominantColorFromPixels,
   hexToRgb,
@@ -295,7 +296,8 @@ const BrandCover: React.FC<{ brand: Brand; onOpen: () => void }> = ({ brand, onO
 };
 
 /** Página da marca, no estilo de um manual de identidade. */
-const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit: () => void }> = ({ brand, onBack, onEdit }) => {
+/** onEdit ausente = o cargo só visualiza (sem "Editar marca" nem atalhos de cadastro). */
+const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit?: () => void }> = ({ brand, onBack, onEdit }) => {
   const { addToast } = useApp();
   const accent = useBrandAccent(brand);
   const onAccent = readableTextOn(accent);
@@ -344,6 +346,7 @@ const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit: () => void
               {brand.fonts.length > 0 && <span className="rounded-full bg-black/20 px-3 py-1">{brand.fonts.length} {brand.fonts.length === 1 ? 'fonte' : 'fontes'}</span>}
             </div>
           </div>
+          {onEdit && (
           <button
             type="button"
             onClick={onEdit}
@@ -351,6 +354,7 @@ const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit: () => void
           >
             <Pencil className="w-4 h-4" /> Editar marca
           </button>
+          )}
         </div>
       </section>
 
@@ -362,7 +366,11 @@ const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit: () => void
               <h2 className="text-[15px] font-semibold text-white">Cores da marca</h2>
               {brand.colors.length > 0 && <span className="text-[11px] text-fg-subtle">Clique para copiar o HEX ou o RGB</span>}
             </div>
-            {brand.colors.length === 0 ? (
+            {brand.colors.length === 0 && !onEdit ? (
+              <p className="rounded-2xl border border-dashed border-line-strong py-8 text-center text-[13px] text-fg-muted">
+                Paleta de {client.name} ainda não cadastrada
+              </p>
+            ) : brand.colors.length === 0 ? (
               <button
                 type="button"
                 onClick={onEdit}
@@ -469,7 +477,7 @@ const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit: () => void
               <ArrowUpRight className="w-4 h-4 shrink-0 text-fg-subtle group-hover:text-white transition-colors" />
             </a>
           ))}
-          {brand.missing.length > 0 && (
+          {onEdit && brand.missing.length > 0 && (
             <div className="mt-1 flex flex-col gap-2 border-t border-line pt-3">
               <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-subtle">Falta cadastrar</span>
               <div className="flex flex-wrap gap-1.5">
@@ -495,6 +503,7 @@ const BrandPage: React.FC<{ brand: Brand; onBack: () => void; onEdit: () => void
 export const MaterialsView: React.FC = () => {
   const { projects } = useProjects();
   const { setIsNewProjectModalOpen, setEditingProject } = useApp();
+  const { can } = usePermissions();
   const [searchQuery, setSearchQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -538,7 +547,11 @@ export const MaterialsView: React.FC = () => {
   if (opened) {
     return (
       <div className="pb-6">
-        <BrandPage brand={opened} onBack={() => setOpenId(null)} onEdit={() => openEditor(opened.client)} />
+        <BrandPage
+          brand={opened}
+          onBack={() => setOpenId(null)}
+          onEdit={can('materials', 'edit') ? () => openEditor(opened.client) : undefined}
+        />
       </div>
     );
   }

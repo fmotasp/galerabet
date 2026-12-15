@@ -28,6 +28,8 @@ import { AvatarCropDialog, validateAvatarFile } from '../common/AvatarCropDialog
 import { useThemeStore } from '../../lib/theme';
 import { uploadEmployeeAvatarToDrive } from '../../lib/googleDrive';
 import { useApp } from '../../context/AppContext';
+import { usePermissions } from '../../hooks/usePermissions';
+import { cargoLabel } from '../../lib/roles';
 import { useNotifications } from '../../context/NotificationsContext';
 import { getNotificationParts, AppNotification } from '../../lib/notificationsService';
 import { supabase } from '../../lib/supabase';
@@ -64,7 +66,6 @@ export const Header: React.FC = () => {
     setActiveTab,
     currentUser,
     logout,
-    isManagerOrAdmin,
     addToast,
     updateEmployee,
     employees,
@@ -73,8 +74,9 @@ export const Header: React.FC = () => {
     activeTab,
   } = useApp();
 
-  const canManage = isManagerOrAdmin(currentUser);
-  const navItems = getNavItems(canManage);
+  const { can, cargo } = usePermissions();
+  const canManage = can('settings');
+  const navItems = getNavItems((page) => can(page));
 
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [avatarToCrop, setAvatarToCrop] = useState<File | null>(null);
@@ -523,15 +525,7 @@ export const Header: React.FC = () => {
                     {currentUser?.email || 'admin@empresa.com'}
                   </p>
                   <span className="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full mt-1 bg-brand/15 text-brand border border-brand/30">
-                    {currentUser?.roleType === 'admin'
-                      ? '👑 Administrador Geral'
-                      : currentUser?.role?.toLowerCase().includes('gestor')
-                      ? '💼 Gestor'
-                      : currentUser?.role?.toLowerCase().includes('video')
-                      ? '🎬 Video Maker'
-                      : currentUser?.role?.toLowerCase().includes('design')
-                      ? '🎨 Designer'
-                      : `👤 ${currentUser?.role || 'Colaborador'}`}
+                    {cargoLabel(cargo)}
                   </span>
                 </div>
               </div>
@@ -570,7 +564,7 @@ export const Header: React.FC = () => {
                   <CheckCircle2 className="w-4 h-4 text-brand" />
                   Quadro de Demandas
                 </button>
-                {isManagerOrAdmin(currentUser) && (
+                {can('registrations') && (
                   <button
                     onClick={() => {
                       setIsProfileOpen(false);

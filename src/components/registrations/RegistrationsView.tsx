@@ -25,6 +25,7 @@ import { Button, Input, Avatar, Modal, PageHeader, Pill, SectionLabel } from '..
 import { isTaskCompleted } from '../../lib/taskDateUtils';
 import { confirmDialog } from '../../lib/dialogs';
 import { employeeColorHex } from '../../lib/employeeColors';
+import { cargoLabel, resolveCargo } from '../../lib/roles';
 import { shadeHex } from '../../lib/colorUtils';
 import { ACTIVE_CLIENT_STATUS, INACTIVE_CLIENT_STATUS, isClientInactive } from '../../lib/clientStatus';
 
@@ -111,7 +112,6 @@ const EmployeeCard: React.FC<{
 }> = ({ emp, access, activeCount, totalCount, efficiency, onEdit, onDelete }) => {
   const color = employeeColorHex(emp.labelColor);
   const status = STATUS_PILL[emp.status] || STATUS_PILL.offline;
-  const tags = emp.tags || [];
   const initials = emp.name
     .trim()
     .split(/\s+/)
@@ -168,7 +168,7 @@ const EmployeeCard: React.FC<{
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <h3 className="text-[19px] leading-[24px] font-semibold text-white truncate">{emp.name}</h3>
-            <p className="mt-0.5 text-[13px] text-fg-muted truncate">{emp.role || 'Colaborador'}</p>
+            <p className="mt-0.5 text-[13px] text-fg-muted truncate">{access}</p>
           </div>
           <div className="shrink-0 rounded-full border !border-line-strong">
             <RowMenu
@@ -179,31 +179,6 @@ const EmployeeCard: React.FC<{
               ]}
             />
           </div>
-        </div>
-
-        {/* Equipe, acesso e etiquetas */}
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {emp.department && (
-            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-panel py-1 pl-1 pr-3 text-[12px] font-medium text-white">
-              <span
-                className="h-5 w-5 shrink-0 rounded-full flex items-center justify-center"
-                style={{ backgroundColor: color }}
-                aria-hidden
-              >
-                <Users className="h-3 w-3 text-white" />
-              </span>
-              <span className="truncate">{emp.department}</span>
-            </span>
-          )}
-          <span className="rounded-full bg-panel px-3 py-1 text-[12px] font-medium text-fg-muted">{access}</span>
-          {tags.length > 0 && (
-            <span
-              className="rounded-full bg-panel px-2.5 py-1 text-[12px] font-medium text-fg-muted"
-              title={tags.join(', ')}
-            >
-              +{tags.length}
-            </span>
-          )}
         </div>
 
         {/* Números */}
@@ -405,8 +380,8 @@ export const RegistrationsView: React.FC = () => {
   };
 
 
-  const getAccessLabel = (emp: Employee) =>
-    emp.roleType === 'admin' ? 'Admin' : emp.roleType === 'manager' ? 'Gestor' : 'Colaborador';
+  /** Cargo do sistema (define as permissões). */
+  const getAccessLabel = (emp: Employee) => cargoLabel(resolveCargo(emp));
 
   const subTabs: { id: 'employees' | 'clients'; label: string }[] = [
     { id: 'employees', label: `Funcionários (${employees.length})` },

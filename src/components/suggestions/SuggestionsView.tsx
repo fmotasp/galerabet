@@ -6,6 +6,7 @@ import { useApp } from '../../context/AppContext';
 import { useEmployees } from '../../context/EmployeesContext';
 import { Avatar, Button, PageHeader } from '../ui';
 import { confirmDialog } from '../../lib/dialogs';
+import { usePermissions } from '../../hooks/usePermissions';
 
 /** "12 dez" a partir da data ISO. */
 const formatShortDate = (iso?: string) => {
@@ -182,6 +183,8 @@ export const SuggestionsView: React.FC = () => {
   const total = suggestions.length;
   const progressPct = total > 0 ? Math.round((completed.length / total) * 100) : 0;
 
+  const canDelete = usePermissions().can('suggestions', 'delete');
+
   const renderRow = (suggestion: SystemSuggestion, isLast: boolean) => {
     const creator = employees.find((e) => e.id === suggestion.created_by);
     const done = suggestion.status === 'completed';
@@ -236,7 +239,9 @@ export const SuggestionsView: React.FC = () => {
             done
               ? { label: 'Reabrir', icon: <RotateCcw />, onClick: () => handleToggle(suggestion) }
               : { label: 'Marcar como concluída', icon: <CheckCircle2 />, onClick: () => handleToggle(suggestion) },
-            { label: 'Excluir', icon: <Trash2 />, danger: true, onClick: () => handleDelete(suggestion.id) },
+            ...(canDelete
+              ? [{ label: 'Excluir', icon: <Trash2 />, danger: true, onClick: () => handleDelete(suggestion.id) }]
+              : []),
           ]}
         />
       </div>
@@ -247,7 +252,7 @@ export const SuggestionsView: React.FC = () => {
     <div className="flex flex-col gap-5 pb-16 animate-in fade-in duration-200">
       <PageHeader
         title="Sugestões de Melhorias"
-        subtitle="Checklist de ideias e melhorias sugeridas pelos gestores."
+        subtitle="Checklist de ideias e melhorias sugeridas pela equipe."
       />
 
       {/* Nova sugestão */}

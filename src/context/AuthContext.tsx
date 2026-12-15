@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { isManagementCargo, resolveCargo } from '../lib/roles';
 import { supabase } from '../lib/supabase';
 import {
   saveLoginArtToIndexedDB,
@@ -409,34 +410,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [currentUser]);
 
-  // Helper: check if a user is Admin or Gestor
-  const checkIsManagerOrAdmin = (userToCheck: any): boolean => {
-    if (!userToCheck) return false;
-    
-    // Felipe Mota: designer com privilégio de admin
-    if (userToCheck.name && userToCheck.name.toLowerCase().includes('felipe mota')) {
-      return true;
-    }
-
-    if (
-      userToCheck.roleType === 'admin' ||
-      userToCheck.id === 'usr-admin' ||
-      (userToCheck.role && (userToCheck.role.toLowerCase() === 'admin' || userToCheck.role.toLowerCase() === 'administrador'))
-    ) {
-      return true;
-    }
-    const r = (userToCheck.role || '').toLowerCase().trim();
-    const dept = (userToCheck.department || '').toLowerCase().trim();
-    return (
-      r.includes('gestor') ||
-      r.includes('gerente') ||
-      r.includes('manager') ||
-      r.includes('gestão') ||
-      r.includes('gestao') ||
-      dept.includes('gest') ||
-      dept.includes('geren')
-    );
-  };
+  // Admin, CEO/COO ou Gestor (pelo cargo do cadastro).
+  const checkIsManagerOrAdmin = (userToCheck: any): boolean =>
+    Boolean(userToCheck) && isManagementCargo(resolveCargo(userToCheck));
 
   return (
     <AuthContext.Provider

@@ -31,6 +31,7 @@ import { listDriveFolderContents, extractDriveFileOrFolderId, getDriveFileDetail
 import { useApp } from '../../context/AppContext';
 import { confirmDialog } from '../../lib/dialogs';
 import { EmptyState } from '../ui/EmptyState';
+import { usePermissions } from '../../hooks/usePermissions';
 import { ErrorState } from '../ui/ErrorState';
 import { Button } from '../ui';
 
@@ -214,8 +215,9 @@ const AccessDetail: React.FC<{
   files?: DriveFileItem[];
   driveStatus?: DriveStatus;
   searchQuery: string;
-  onEdit: (a: Access) => void;
-  onDelete: (id: string) => void;
+  /** Ausente = o cargo não pode editar / excluir. */
+  onEdit?: (a: Access) => void;
+  onDelete?: (id: string) => void;
   onBack: () => void;
 }> = ({ access, files, driveStatus, searchQuery, onEdit, onDelete, onBack }) => {
   const [showPassword, setShowPassword] = useState(false);
@@ -284,6 +286,7 @@ const AccessDetail: React.FC<{
               {isDrive ? 'Abrir pasta' : 'Abrir site'}
             </Button>
           )}
+          {(onEdit || onDelete) && (
           <div className="relative" ref={menuRef}>
             <button
               type="button"
@@ -297,6 +300,7 @@ const AccessDetail: React.FC<{
             </button>
             {menuOpen && (
               <div role="menu" className="absolute right-0 top-full z-20 mt-1.5 w-40 rounded-xl border border-line bg-popover p-1 shadow-xl">
+                {onEdit && (
                 <button
                   role="menuitem"
                   type="button"
@@ -305,6 +309,8 @@ const AccessDetail: React.FC<{
                 >
                   <Pencil className="w-4 h-4 text-fg-muted" /> Editar
                 </button>
+                )}
+                {onDelete && (
                 <button
                   role="menuitem"
                   type="button"
@@ -316,9 +322,11 @@ const AccessDetail: React.FC<{
                 >
                   <Trash2 className="w-4 h-4" /> Excluir
                 </button>
+                )}
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
 
@@ -441,6 +449,7 @@ const AccessDetail: React.FC<{
 
 export const AccessesView: React.FC = () => {
   const { accesses: allAccesses, isLoadingAccesses, loadError, fetchAccesses, deleteAccess } = useAccesses();
+  const { can } = usePermissions();
   // Os provedores ficam fora desta página (os cadastros continuam salvos no banco).
   const accesses = useMemo(() => allAccesses.filter((a) => !HIDDEN_CATEGORIES.includes(normalizeCategory(a.category))), [allAccesses]);
   const { globalSearchQuery } = useApp();
@@ -625,9 +634,11 @@ export const AccessesView: React.FC = () => {
               />
               <kbd aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-panel px-1.5 py-0.5 font-sans text-[10px] font-medium text-fg-muted">⌘ K</kbd>
             </div>
-            <Button onClick={openNew} leftIcon={<Plus className="w-4 h-4" />}>
-              Novo acesso
-            </Button>
+            {can('accesses', 'create') && (
+              <Button onClick={openNew} leftIcon={<Plus className="w-4 h-4" />}>
+                Novo acesso
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -731,11 +742,15 @@ export const AccessesView: React.FC = () => {
                 files={driveIndex[selected.id]}
                 driveStatus={driveStatus[selected.id]}
                 searchQuery={searchQuery}
-                onEdit={(a) => {
-                  setEditingAccess(a);
-                  setIsModalOpen(true);
-                }}
-                onDelete={deleteAccess}
+                onEdit={
+                  can('accesses', 'edit')
+                    ? (a) => {
+                        setEditingAccess(a);
+                        setIsModalOpen(true);
+                      }
+                    : undefined
+                }
+                onDelete={can('accesses', 'delete') ? deleteAccess : undefined}
                 onBack={() => setMobileDetail(false)}
               />
             ) : (

@@ -11,6 +11,8 @@ import { Header } from './components/layout/Header';
 import { ToastContainer } from './components/common/ToastContainer';
 import { DialogHost } from './components/common/DialogHost';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
+import { usePermissions } from './hooks/usePermissions';
+import { toPermissionPage } from './lib/roles';
 import { LoginView } from './components/auth/LoginView';
 
 // Lazy Loaded Views (Code Splitting)
@@ -94,7 +96,8 @@ const ViewLoadingFallback: React.FC = () => (
 );
 
 const MainLayout: React.FC = () => {
-  const { activeTab, currentUser, isManagerOrAdmin, isInitialLoading, isAuthChecking, setActiveTab, setIsNewTaskModalOpen } = useApp();
+  const { activeTab, currentUser, isInitialLoading, isAuthChecking, setActiveTab, setIsNewTaskModalOpen } = useApp();
+  const { can } = usePermissions();
 
   useGlobalShortcuts({
     onNewTask: () => setIsNewTaskModalOpen(true),
@@ -148,7 +151,11 @@ const MainLayout: React.FC = () => {
     );
   }
 
-  const canManage = isManagerOrAdmin(currentUser);
+  /** Abre a página só para quem tem "ver" nela; os demais caem no Painel. */
+  const canSee = (tab: string) => {
+    const page = toPermissionPage(tab);
+    return page ? can(page) : true;
+  };
 
   return (
     <div className="h-screen w-full overflow-hidden bg-canvas text-white flex flex-col antialiased">
@@ -162,18 +169,18 @@ const MainLayout: React.FC = () => {
         <main className="flex-1 px-4 pt-2 pb-20 sm:px-8 sm:pb-24 lg:pb-8 overflow-y-auto flex flex-col min-h-0">
           <Suspense fallback={<ViewLoadingFallback />}>
             {activeTab === 'dashboard' && <DashboardView />}
-            {activeTab === 'tasks' && <TasksView />}
-            {activeTab === 'materials' && <MaterialsView />}
-            {activeTab === 'accesses' && <AccessesView />}
-            {activeTab === 'files' && <FilesView />}
+            {activeTab === 'tasks' && (canSee('tasks') ? <TasksView /> : <DashboardView />)}
+            {activeTab === 'materials' && (canSee('materials') ? <MaterialsView /> : <DashboardView />)}
+            {activeTab === 'accesses' && (canSee('accesses') ? <AccessesView /> : <DashboardView />)}
+            {activeTab === 'files' && (canSee('files') ? <FilesView /> : <DashboardView />)}
 
-            {activeTab === 'registrations' && (canManage ? <RegistrationsView /> : <DashboardView />)}
-            {activeTab === 'projects' && (canManage ? <ProjectsView /> : <DashboardView />)}
-            {activeTab === 'employees' && (canManage ? <EmployeesView /> : <DashboardView />)}
-            {activeTab === 'reports' && (canManage ? <ReportsView /> : <DashboardView />)}
-            {activeTab === 'settings' && (canManage ? <SettingsView /> : <DashboardView />)}
-            {activeTab === 'suggestions' && (canManage ? <SuggestionsView /> : <DashboardView />)}
-            {activeTab === 'logs' && <LogsView />}
+            {activeTab === 'registrations' && (canSee('registrations') ? <RegistrationsView /> : <DashboardView />)}
+            {activeTab === 'projects' && (canSee('projects') ? <ProjectsView /> : <DashboardView />)}
+            {activeTab === 'employees' && (canSee('employees') ? <EmployeesView /> : <DashboardView />)}
+            {activeTab === 'reports' && (canSee('reports') ? <ReportsView /> : <DashboardView />)}
+            {activeTab === 'settings' && (canSee('settings') ? <SettingsView /> : <DashboardView />)}
+            {activeTab === 'suggestions' && (canSee('suggestions') ? <SuggestionsView /> : <DashboardView />)}
+            {activeTab === 'logs' && (canSee('logs') ? <LogsView /> : <DashboardView />)}
           </Suspense>
         </main>
       </div>

@@ -6,6 +6,7 @@ import {
   parseTaskDueDate,
 } from '../../lib/taskDateUtils';
 import { isTaskAssignedToMe, sumTaskWeight } from '../../lib/taskUtils';
+import { resolveCargo } from '../../lib/roles';
 import type { CurrentUserType } from '../../context/AuthContext';
 
 export type DashboardFilter = 'all' | 'mine' | 'flagged';
@@ -165,23 +166,9 @@ export const computeWorkloadMembers = (
 
   const workloadMembers = employees
     .filter((emp) => {
-      const roleLower = (emp.role || '').toLowerCase();
-      const deptLower = (emp.department || '').toLowerCase();
-      const roleType = (emp.roleType || '').toLowerCase();
-      
-      const isCreative =
-        roleLower.includes('designer') ||
-        roleLower.includes('video') ||
-        roleLower.includes('arte') ||
-        roleLower.includes('criativ') ||
-        deptLower.includes('design') ||
-        deptLower.includes('video');
-
-      const isGestor =
-        roleLower.includes('gestor') ||
-        roleLower.includes('admin') ||
-        roleType === 'manager' ||
-        roleType === 'admin';
+      // Criação (Editor, Designer e Produção) entra na carga da equipe; os outros cargos não.
+      const cargo = resolveCargo(emp);
+      const isCreative = cargo === 'editor' || cargo === 'designer' || cargo === 'producao';
 
       const empNameLower = (emp.name || '').toLowerCase();
       const isExplicitlyIncluded =
@@ -192,7 +179,7 @@ export const computeWorkloadMembers = (
 
       if (isExplicitlyIncluded) return true;
 
-      return isCreative && !isGestor;
+      return isCreative;
     })
     .map((emp) => {
       const empFullName = emp.name.toLowerCase().trim();

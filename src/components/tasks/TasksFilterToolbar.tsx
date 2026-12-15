@@ -5,6 +5,7 @@ import { CurrentUserType } from '../../context/AuthContext';
 import { isDesignerOrVideomaker } from '../../lib/taskUtils';
 import { useDropdownA11y } from '../../hooks/useDropdownA11y';
 import { SectionLabel } from '../ui';
+import { cargoLabel, resolveCargo } from '../../lib/roles';
 
 export interface RegisteredClient {
   id: string;
@@ -342,7 +343,7 @@ export const TasksFilterToolbar: React.FC<TasksFilterToolbarProps> = React.memo(
                     .filter(
                       (emp) =>
                         emp.name.toLowerCase().includes(memberFilterSearch.toLowerCase()) ||
-                        (emp.role && emp.role.toLowerCase().includes(memberFilterSearch.toLowerCase()))
+                        cargoLabel(resolveCargo(emp)).toLowerCase().includes(memberFilterSearch.toLowerCase())
                     )
                     .map((emp) => {
                       const isSelected = selectedMember === emp.id;
@@ -366,7 +367,7 @@ export const TasksFilterToolbar: React.FC<TasksFilterToolbarProps> = React.memo(
                             )}
                             <span className="min-w-0">
                               <span className="text-[13px] font-medium block truncate">{emp.name}</span>
-                              <span className="text-xs text-fg-subtle block truncate">{emp.role || 'Membro'}</span>
+                              <span className="text-xs text-fg-subtle block truncate">{cargoLabel(resolveCargo(emp))}</span>
                             </span>
                           </span>
                           {isSelected && <Check className="w-4 h-4 text-brand shrink-0" aria-hidden="true" />}

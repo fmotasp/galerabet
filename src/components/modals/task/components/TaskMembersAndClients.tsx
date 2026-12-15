@@ -3,6 +3,7 @@ import { Plus, X, Check } from 'lucide-react';
 import { Employee, Project, TaskMember } from '../../../../types';
 import { Avatar } from '../../../ui/Avatar';
 import { useDropdownA11y } from '../../../../hooks/useDropdownA11y';
+import { cargoLabel, resolveCargo } from '../../../../lib/roles';
 
 export const TaskMembersAndClients: React.FC<{
   taskMembers: TaskMember[];
@@ -40,9 +41,10 @@ export const TaskMembersAndClients: React.FC<{
           {(() => {
             const getGroup = (emp?: Employee) => {
               if (!emp) return 3;
-              if (emp.name === 'Felipe Mota') return 0;
-              if (emp.role === 'Admin') return 1;
-              if (emp.role === 'Gestor') return 2;
+              const cargo = resolveCargo(emp);
+              if (cargo === 'admin') return 0;
+              if (cargo === 'ceo_coo') return 1;
+              if (cargo === 'gestor') return 2;
               return 3;
             };
 
@@ -179,7 +181,7 @@ export const TaskMembersAndClients: React.FC<{
                               {emp.name}
                             </span>
                             <span className="text-xs text-fg-muted block truncate">
-                              {emp.role}
+                              {cargoLabel(resolveCargo(emp))}
                             </span>
                           </div>
                         </div>
