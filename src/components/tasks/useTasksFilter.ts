@@ -4,6 +4,7 @@ import { CurrentUserType } from '../../context/AuthContext';
 import { isTaskAssignedToMe, isDesignerOrVideomaker } from '../../lib/taskUtils';
 import { isTaskOverdue, isTaskCompleted, parseTaskDueDate } from '../../lib/taskDateUtils';
 import { useDebounce } from '../../hooks/useDebounce';
+import { isClientInactive } from '../../lib/clientStatus';
 export const getClientLogoFallback = (projectName?: string, logoUrl?: string) => {
   if (logoUrl && logoUrl.trim()) return logoUrl.trim();
   const name = (projectName || '').toLowerCase();
@@ -159,11 +160,11 @@ export const useTasksFilter = ({
 
   const [visibleTasksCount, setVisibleTasksCount] = useState<number>(10);
 
-  // Dynamic list of registered clients from projects
+  // Dynamic list of registered clients from projects (cliente inativo fica fora do filtro)
   const registeredClients = useMemo(() => {
     return Array.from(
       new Map(
-        projects.flatMap((p) => {
+        projects.filter((p) => !isClientInactive(p)).flatMap((p) => {
           if (p.clientIds && p.clientIds.length > 0) {
             return p.clientIds.map((cId, idx) => {
               const clientName = p.clientNames?.[idx] || p.name;

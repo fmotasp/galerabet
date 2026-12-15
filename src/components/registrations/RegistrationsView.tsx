@@ -17,21 +17,21 @@ import {
   X,
   MoreHorizontal,
   RefreshCw,
+  Power,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Employee, Project } from '../../types';
 import { Button, Input, Avatar, Modal, PageHeader, Pill, SectionLabel } from '../ui';
 import { isTaskCompleted } from '../../lib/taskDateUtils';
 import { confirmDialog } from '../../lib/dialogs';
+import { employeeColorHex } from '../../lib/employeeColors';
+import { shadeHex } from '../../lib/colorUtils';
+import { ACTIVE_CLIENT_STATUS, INACTIVE_CLIENT_STATUS, isClientInactive } from '../../lib/clientStatus';
 
-/* Avatar 32 do Figma: iniciais sobre o degradê da marca quando não há foto. */
-const AVATAR_32 = '!w-8 !h-8 [&>div]:bg-brand-gradient [&>div]:border-0 [&>div]:text-[11px]';
 
 /* Colunas das tabelas (cabeçalho e linhas usam a mesma grade). */
-const EMPLOYEE_GRID =
-  'grid grid-cols-[minmax(220px,2.4fr)_minmax(120px,1.3fr)_minmax(120px,1.2fr)_minmax(110px,1fr)_minmax(110px,1fr)_minmax(100px,1fr)_minmax(100px,1fr)_40px] items-center gap-4';
 const CLIENT_GRID =
-  'grid grid-cols-[minmax(220px,2.4fr)_minmax(160px,1.6fr)_minmax(120px,1fr)_minmax(90px,0.8fr)_minmax(150px,1.3fr)_40px] items-center gap-4';
+  'grid grid-cols-[minmax(220px,2.4fr)_minmax(150px,1.5fr)_minmax(110px,1fr)_minmax(80px,0.7fr)_minmax(140px,1.2fr)_minmax(120px,1fr)_40px] items-center gap-4';
 
 const STATUS_PILL: Record<Employee['status'], { label: string; dot: string }> = {
   online: { label: 'Online', dot: 'var(--color-positive)' },
@@ -99,6 +99,134 @@ const RowMenu: React.FC<{ label: string; items: RowMenuItem[] }> = ({ label, ite
   );
 };
 
+/** Card de perfil do funcionário: capa na cor de identificação, foto sobreposta e números. */
+const EmployeeCard: React.FC<{
+  emp: Employee;
+  access: string;
+  activeCount: number;
+  totalCount: number;
+  efficiency: number;
+  onEdit: () => void;
+  onDelete: () => void;
+}> = ({ emp, access, activeCount, totalCount, efficiency, onEdit, onDelete }) => {
+  const color = employeeColorHex(emp.labelColor);
+  const status = STATUS_PILL[emp.status] || STATUS_PILL.offline;
+  const tags = emp.tags || [];
+  const initials = emp.name
+    .trim()
+    .split(/\s+/)
+    .map((p, i, a) => (i === 0 || i === a.length - 1 ? p[0] : ''))
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  const stats = [
+    { value: activeCount, label: 'ativas' },
+    { value: `${efficiency}%`, label: 'conclusão' },
+    { value: totalCount, label: 'no total' },
+  ];
+
+  return (
+    <article className="flex flex-col rounded-[28px] bg-surface p-2 transition-colors hover:bg-panel/40">
+      {/* Capa */}
+      <div
+        className="relative h-28 overflow-hidden rounded-[22px]"
+        style={{ background: `linear-gradient(135deg, ${shadeHex(color, -0.15)} 0%, ${color} 45%, ${shadeHex(color, 0.45)} 100%)` }}
+        aria-hidden
+      >
+        {emp.avatarUrl && (
+          <img
+            src={emp.avatarUrl}
+            alt=""
+            className="absolute inset-0 h-full w-full scale-150 object-cover blur-2xl saturate-150"
+          />
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col px-3 pb-2">
+        {/* Foto sobreposta à capa */}
+        <div className="relative -mt-11 mb-3 w-fit">
+          {emp.avatarUrl ? (
+            <img
+              src={emp.avatarUrl}
+              alt={emp.name}
+              className="h-[84px] w-[84px] rounded-full object-cover ring-[5px] ring-surface"
+            />
+          ) : (
+            <div className="h-[84px] w-[84px] rounded-full bg-brand-gradient ring-[5px] ring-surface flex items-center justify-center text-[24px] font-semibold text-white">
+              {initials}
+            </div>
+          )}
+          <span
+            className="absolute bottom-1.5 right-1.5 h-4 w-4 rounded-full ring-[3px] ring-surface"
+            style={{ backgroundColor: status.dot }}
+            title={status.label}
+          />
+        </div>
+
+        {/* Nome + cargo + menu */}
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-[19px] leading-[24px] font-semibold text-white truncate">{emp.name}</h3>
+            <p className="mt-0.5 text-[13px] text-fg-muted truncate">{emp.role || 'Colaborador'}</p>
+          </div>
+          <div className="shrink-0 rounded-full border !border-line-strong">
+            <RowMenu
+              label={`Ações de ${emp.name}`}
+              items={[
+                { label: 'Editar', icon: <Edit2 />, onClick: onEdit },
+                { label: 'Excluir', icon: <Trash2 />, danger: true, onClick: onDelete },
+              ]}
+            />
+          </div>
+        </div>
+
+        {/* Equipe, acesso e etiquetas */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          {emp.department && (
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-panel py-1 pl-1 pr-3 text-[12px] font-medium text-white">
+              <span
+                className="h-5 w-5 shrink-0 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: color }}
+                aria-hidden
+              >
+                <Users className="h-3 w-3 text-white" />
+              </span>
+              <span className="truncate">{emp.department}</span>
+            </span>
+          )}
+          <span className="rounded-full bg-panel px-3 py-1 text-[12px] font-medium text-fg-muted">{access}</span>
+          {tags.length > 0 && (
+            <span
+              className="rounded-full bg-panel px-2.5 py-1 text-[12px] font-medium text-fg-muted"
+              title={tags.join(', ')}
+            >
+              +{tags.length}
+            </span>
+          )}
+        </div>
+
+        {/* Números */}
+        <div className="mt-5 grid grid-cols-3 divide-x divide-line">
+          {stats.map((s) => (
+            <div key={s.label} className="flex flex-col items-center gap-0.5 px-1">
+              <span className="text-[17px] font-semibold text-white tabular-nums">{s.value}</span>
+              <span className="text-[12px] text-fg-muted">{s.label}</span>
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={onEdit}
+          className="mt-5 h-11 w-full rounded-full bg-ink text-on-ink text-[13px] font-semibold transition-opacity hover:opacity-90 cursor-pointer"
+        >
+          Editar perfil
+        </button>
+      </div>
+    </article>
+  );
+};
 
 export const RegistrationsView: React.FC = () => {
   const {
@@ -113,7 +241,19 @@ export const RegistrationsView: React.FC = () => {
     deleteProject,
     setSelectedProjectForDetail,
     updateEmployee,
+    updateProject,
+    addToast,
   } = useApp();
+
+  const toggleClientActive = (proj: Project) => {
+    const nowInactive = !isClientInactive(proj);
+    updateProject(proj.id, { status: nowInactive ? INACTIVE_CLIENT_STATUS : ACTIVE_CLIENT_STATUS });
+    addToast(
+      nowInactive ? 'Cliente inativado' : 'Cliente ativado',
+      nowInactive ? `${proj.name} saiu dos filtros de tarefas e relatórios.` : `${proj.name} voltou para os filtros.`,
+      'success'
+    );
+  };
 
   const [activeSubTab, setActiveSubTab] = useState<'employees' | 'clients'>('employees');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -428,106 +568,26 @@ export const RegistrationsView: React.FC = () => {
               </Button>
             </div>
           ) : (
-            <div className="rounded-panel bg-surface p-2 overflow-x-auto xl:overflow-visible">
-              <div className="min-w-[1000px]">
-                {/* Cabeçalho */}
-                <div className={`${EMPLOYEE_GRID} rounded-[14px] bg-panel px-4 py-3`}>
-                  <SectionLabel>Nome</SectionLabel>
-                  <SectionLabel>Cargo</SectionLabel>
-                  <SectionLabel>Equipe</SectionLabel>
-                  <SectionLabel>Acesso</SectionLabel>
-                  <SectionLabel>Demandas ativas</SectionLabel>
-                  <SectionLabel>Conclusão</SectionLabel>
-                  <SectionLabel>Status</SectionLabel>
-                  <span />
-                </div>
-
-                {filteredEmployees.map((emp, index) => {
-                  const efficiency = getEmployeeEfficiency(emp);
-                  const activeCount = getEmployeeTasks(emp).filter((t) => !isTaskCompleted(t)).length;
-                  const access = getAccessLabel(emp);
-                  const status = STATUS_PILL[emp.status] || STATUS_PILL.offline;
-                  const isLast = index === filteredEmployees.length - 1;
-
-                  return (
-                    <div
-                      key={emp.id}
-                      onClick={() => setEditingEmployee(emp)}
-                      className={`${EMPLOYEE_GRID} px-4 py-3 cursor-pointer transition-colors hover:bg-panel/60 rounded-[14px] ${
-                        isLast ? '' : 'border-b !border-line rounded-b-none'
-                      }`}
-                    >
-                      {/* Nome + e-mail */}
-                      <div className="flex items-center gap-3 min-w-0">
-                        <Avatar src={emp.avatarUrl} name={emp.name} alt={emp.name} size="md" className={AVATAR_32} />
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-white truncate">{emp.name}</p>
-                          <p className="text-xs text-fg-muted truncate">
-                            {emp.email || `${emp.name.toLowerCase().replace(/\s+/g, '.')}@gmail.com`}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Cargo */}
-                      <span className="text-sm text-white truncate">{emp.role || 'Colaborador'}</span>
-
-                      {/* Equipe */}
-                      <div className="min-w-0">
-                        {emp.department ? (
-                          <Pill dotColor={emp.labelColor || 'var(--color-brand)'} className="max-w-full">
-                            <span className="truncate">{emp.department}</span>
-                          </Pill>
-                        ) : (
-                          <span className="text-sm text-fg-subtle">—</span>
-                        )}
-                      </div>
-
-                      {/* Acesso */}
-                      <div>
-                        <Pill tone={access === 'Colaborador' ? 'neutral' : 'ink'}>{access}</Pill>
-                      </div>
-
-                      {/* Demandas ativas */}
-                      <span className="text-sm text-white tabular-nums">{activeCount}</span>
-
-                      {/* Conclusão (antiga barra de eficiência) */}
-                      <div className="flex items-center gap-2" title={`${efficiency}% das demandas concluídas`}>
-                        <div className="h-1.5 w-14 rounded-full bg-panel overflow-hidden">
-                          <div className="h-full rounded-full bg-brand-gradient" style={{ width: `${efficiency}%` }} />
-                        </div>
-                        <span className="text-xs font-medium text-fg-muted tabular-nums">{efficiency}%</span>
-                      </div>
-
-                      {/* Status */}
-                      <div>
-                        <Pill dotColor={status.dot}>{status.label}</Pill>
-                      </div>
-
-                      {/* Ações */}
-                      <RowMenu
-                        label={`Ações de ${emp.name}`}
-                        items={[
-                          {
-                            label: 'Editar',
-                            icon: <Edit2 />,
-                            onClick: () => setEditingEmployee(emp),
-                          },
-                          {
-                            label: 'Excluir',
-                            icon: <Trash2 />,
-                            danger: true,
-                            onClick: async () => {
-                              if (await confirmDialog({ message: `Deseja realmente excluir ${emp.name}?`, tone: 'danger' })) {
-                                deleteEmployee(emp.id);
-                              }
-                            },
-                          },
-                        ]}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
+              {filteredEmployees.map((emp) => {
+                const empTasks = getEmployeeTasks(emp);
+                return (
+                  <EmployeeCard
+                    key={emp.id}
+                    emp={emp}
+                    access={getAccessLabel(emp)}
+                    activeCount={empTasks.filter((t) => !isTaskCompleted(t)).length}
+                    totalCount={empTasks.length}
+                    efficiency={getEmployeeEfficiency(emp)}
+                    onEdit={() => setEditingEmployee(emp)}
+                    onDelete={async () => {
+                      if (await confirmDialog({ message: `Deseja realmente excluir ${emp.name}?`, tone: 'danger' })) {
+                        deleteEmployee(emp.id);
+                      }
+                    }}
+                  />
+                );
+              })}
             </div>
           )}
         </>
@@ -562,6 +622,7 @@ export const RegistrationsView: React.FC = () => {
                   <SectionLabel>Categoria</SectionLabel>
                   <SectionLabel>Demandas</SectionLabel>
                   <SectionLabel>Progresso</SectionLabel>
+                  <SectionLabel>Status</SectionLabel>
                   <span />
                 </div>
 
@@ -572,11 +633,12 @@ export const RegistrationsView: React.FC = () => {
                     projTasks.length > 0 ? Math.round((completedTasks / projTasks.length) * 100) : 0;
                   const isLast = index === filteredProjects.length - 1;
                   const memberIds = proj.teamMemberIds || [];
+                  const inactive = isClientInactive(proj);
 
                   return (
                     <div
                       key={proj.id}
-                      className={`${CLIENT_GRID} px-4 py-3 ${isLast ? '' : 'border-b !border-line'}`}
+                      className={`${CLIENT_GRID} px-4 py-3 ${isLast ? '' : 'border-b !border-line'} [&>*:not(.client-status):not(:last-child)]:transition-opacity ${inactive ? '[&>*:not(.client-status):not(:last-child)]:opacity-45' : ''}`}
                     >
                       {/* Cliente: logo + nome + descrição */}
                       <button
@@ -656,6 +718,22 @@ export const RegistrationsView: React.FC = () => {
                         <span className="text-xs font-medium text-fg-muted tabular-nums">{progressPct}%</span>
                       </div>
 
+                      {/* Status: ativo / inativo */}
+                      <div className="client-status flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={!inactive}
+                          aria-label={`${proj.name} ativo`}
+                          title={inactive ? 'Ativar cliente' : 'Inativar cliente'}
+                          onClick={() => toggleClientActive(proj)}
+                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${inactive ? 'bg-line-strong' : 'bg-positive'}`}
+                        >
+                          <span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${inactive ? '' : 'translate-x-4'}`} />
+                        </button>
+                        <span className={`text-xs font-medium ${inactive ? 'text-fg-subtle' : 'text-white'}`}>{inactive ? 'Inativo' : 'Ativo'}</span>
+                      </div>
+
                       {/* Ações */}
                       <RowMenu
                         label={`Ações de ${proj.name}`}
@@ -669,6 +747,11 @@ export const RegistrationsView: React.FC = () => {
                             label: 'Editar',
                             icon: <Edit2 />,
                             onClick: () => setEditingProject(proj),
+                          },
+                          {
+                            label: inactive ? 'Ativar cliente' : 'Inativar cliente',
+                            icon: <Power />,
+                            onClick: () => toggleClientActive(proj),
                           },
                           {
                             label: 'Excluir',

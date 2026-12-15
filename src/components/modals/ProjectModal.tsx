@@ -5,6 +5,7 @@ import { Project, BrandColor } from '../../types';
 import { Modal } from '../ui';
 import { confirmDialog, alertDialog } from '../../lib/dialogs';
 import { normalizeHex, sanitizeHexInput } from '../../lib/colorUtils';
+import { ACTIVE_CLIENT_STATUS, INACTIVE_CLIENT_STATUS, isClientInactive } from '../../lib/clientStatus';
 
 // Figma · Novo cliente: rótulo 13, campo rounded-xl bg-canvas px-3.5 py-3, títulos de seção em rosa
 const labelCls = 'block text-[13px] leading-[19px] font-medium text-white mb-2';
@@ -62,7 +63,9 @@ export const ProjectModal: React.FC = () => {
     typographyUrl: string;
     additionalMaterialsUrl: string;
     colorPalette: BrandColor[];
+    active: boolean;
   }>({
+    active: true,
     name: '',
     category: 'Geral',
     description: '',
@@ -81,6 +84,7 @@ export const ProjectModal: React.FC = () => {
   useEffect(() => {
     if (editingProject) {
       setFormData({
+        active: !isClientInactive(editingProject),
         name: editingProject.name || '',
         category: editingProject.category || 'Geral',
         description: editingProject.description || '',
@@ -102,6 +106,7 @@ export const ProjectModal: React.FC = () => {
       });
     } else {
       setFormData({
+        active: true,
         name: '',
         category: 'Geral',
         description: '',
@@ -186,7 +191,12 @@ export const ProjectModal: React.FC = () => {
       name: formData.name.trim(),
       category: formData.category.trim() || 'Geral',
       description: formData.description.trim(),
-      status: editingProject ? editingProject.status : 'active',
+      // Ativo/Inativo; outros status antigos do cliente continuam como estavam.
+      status: !formData.active
+        ? INACTIVE_CLIENT_STATUS
+        : editingProject && !isClientInactive(editingProject)
+        ? editingProject.status
+        : ACTIVE_CLIENT_STATUS,
       progress: editingProject ? editingProject.progress : 0,
       currentSprint: editingProject ? editingProject.currentSprint : 'Sprint Atual',
       iconType: editingProject ? editingProject.iconType : 'rocket',
@@ -372,6 +382,30 @@ export const ProjectModal: React.FC = () => {
                 className={fieldCls}
               />
             </div>
+          </div>
+
+          {/* Ativo / Inativo */}
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-line bg-canvas px-4 py-3">
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold text-white">{formData.active ? 'Cliente ativo' : 'Cliente inativo'}</p>
+              <p className="text-xs text-fg-muted">
+                {formData.active
+                  ? 'Aparece nos filtros de tarefas e relatórios.'
+                  : 'Fica fora dos filtros de tarefas e relatórios. As tarefas antigas continuam salvas.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={formData.active}
+              aria-label="Cliente ativo"
+              onClick={() => setFormData((prev) => ({ ...prev, active: !prev.active }))}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${formData.active ? 'bg-positive' : 'bg-line-strong'}`}
+            >
+              <span
+                className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${formData.active ? 'translate-x-5' : ''}`}
+              />
+            </button>
           </div>
 
           <div>

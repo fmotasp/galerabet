@@ -8,7 +8,9 @@ export const TaskLightboxModal: React.FC<{
 }> = ({ previewingReference, onClose }) => {
   // O vídeo toca direto do arquivo; se o navegador não conseguir, cai para o player do Drive.
   const [useDrivePlayer, setUseDrivePlayer] = useState(false);
-  useEffect(() => setUseDrivePlayer(false), [previewingReference?.url]);
+  useEffect(() => {
+    setUseDrivePlayer(false);
+  }, [previewingReference?.url]);
 
   if (!previewingReference) return null;
   const isVideo = previewingReference.kind === 'video';

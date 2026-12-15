@@ -29,6 +29,7 @@ import {
   wentToAdjustments,
   type ReportPeriod,
 } from './reportMetrics';
+import { clientsForFilter } from '../../lib/clientStatus';
 
 type DrillKey = 'delivered' | 'late' | 'adjustments';
 
@@ -196,10 +197,10 @@ export const ReportsView: React.FC = () => {
 
   const clientOptions: FilterOption[] = useMemo(
     () =>
-      [...projects]
+      clientsForFilter(projects, selectedClientId)
         .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
         .map((p) => ({ id: p.id, label: p.name, imageUrl: getClientLogoFallback(p.name, p.logoUrl) || undefined })),
-    [projects]
+    [projects, selectedClientId]
   );
   const memberOptions: FilterOption[] = useMemo(
     () => creativeEmployees.map((e) => ({ id: e.id, label: e.name, sublabel: e.role, imageUrl: e.avatarUrl || undefined })),
