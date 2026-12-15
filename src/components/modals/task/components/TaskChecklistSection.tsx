@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { CheckSquare, Plus, Trash2, Check } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Plus, X, Check } from 'lucide-react';
 import { TaskChecklistItem } from '../../../../types';
 
 interface TaskChecklistSectionProps {
@@ -9,6 +9,10 @@ interface TaskChecklistSectionProps {
   onDeleteChecklistItem: (id: string) => void;
 }
 
+/*
+ * Checklist da tarefa (página única): barra de progresso, itens com caixa de marcar
+ * e "+ Adicionar item". A contagem "x de y" fica no título da seção (TaskModal).
+ */
 export const TaskChecklistSection: React.FC<TaskChecklistSectionProps> = ({
   checklists,
   onAddChecklistItem,
@@ -17,6 +21,7 @@ export const TaskChecklistSection: React.FC<TaskChecklistSectionProps> = ({
 }) => {
   const [newItemTitle, setNewItemTitle] = useState('');
   const [isAdding, setIsAdding] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const completedCount = checklists.filter((item) => item.completed).length;
   const totalCount = checklists.length;
@@ -30,142 +35,123 @@ export const TaskChecklistSection: React.FC<TaskChecklistSectionProps> = ({
     if (!newItemTitle.trim()) return;
     onAddChecklistItem(newItemTitle.trim());
     setNewItemTitle('');
+    // Continua no campo para emendar o próximo item
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const openAdder = () => {
+    setIsAdding(true);
+    requestAnimationFrame(() => inputRef.current?.focus());
   };
 
   return (
-    <div className="space-y-3 flex-1 flex flex-col min-w-0">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <CheckSquare className="w-4 h-4 text-positive" />
-          <h3 className="text-xs font-medium text-slate-200 uppercase tracking-wider">
-            Checklist ({completedCount}/{totalCount})
-          </h3>
-        </div>
-
-        {totalCount > 0 && (
-          <span className="text-xs font-semibold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800/60">
-            {progressPercent}%
-          </span>
-        )}
+    <div className="flex flex-col gap-1 min-w-0">
+      {/* Progresso */}
+      <div
+        className="h-1.5 rounded-full bg-line overflow-hidden mb-2"
+        role="progressbar"
+        aria-label="Progresso do checklist"
+        aria-valuenow={progressPercent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div
+          className="h-full rounded-full bg-brand-gradient transition-all duration-300"
+          style={{ width: `${progressPercent}%` }}
+        />
       </div>
 
-      {/* Progress Bar */}
-      {totalCount > 0 && (
-        <div className="w-full bg-raised h-1.5 rounded-full overflow-hidden border border-line">
-          <div
-            className="bg-gradient-to-r from-positive to-emerald-400 h-full transition-all duration-300"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-      )}
-
-      {/* Checklist items */}
-      <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
-        {checklists.map((item) => (
-          <div
-            key={item.id}
-            className={`group flex items-center justify-between p-2.5 rounded-xl border transition-all ${
+      {/* Itens */}
+      {checklists.map((item) => (
+        <div
+          key={item.id}
+          className="group flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-panel transition-colors"
+        >
+          <button
+            aria-label={item.completed ? `Desmarcar "${item.title}"` : `Marcar "${item.title}" como feito`}
+            aria-pressed={item.completed}
+            type="button"
+            onClick={() => onToggleChecklistItem(item.id)}
+            className={`w-5 h-5 rounded-md flex items-center justify-center transition-all shrink-0 cursor-pointer ${
               item.completed
-                ? 'bg-surface/60 border-line text-slate-400'
-                : 'bg-raised border-line hover:border-positive/40 text-slate-200'
+                ? 'bg-brand-gradient text-white'
+                : 'border-[1.5px] border-line-strong bg-transparent hover:border-brand'
             }`}
           >
-            <div
-              className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer select-none"
-              onClick={() => onToggleChecklistItem(item.id)}
-            >
-              <button aria-label={item.completed ? 'Desmarcar item' : 'Marcar item como feito'}
-                type="button"
-                className={`w-4 h-4 rounded-md border flex items-center justify-center transition-all flex-shrink-0 ${
-                  item.completed
-                    ? 'bg-positive border-positive text-white shadow-xs'
-                    : 'border-[#444] bg-canvas hover:border-positive'
-                }`}
-              >
-                {item.completed && <Check className="w-3 h-3 stroke-[3]" />}
-              </button>
-              <span
-                className={`text-xs font-semibold truncate ${
-                  item.completed ? 'line-through text-slate-400' : 'text-slate-100'
-                }`}
-              >
-                {item.title}
-              </span>
-            </div>
+            {item.completed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+          </button>
+          <span
+            onClick={() => onToggleChecklistItem(item.id)}
+            className={`flex-1 min-w-0 text-sm cursor-pointer select-none break-words [overflow-wrap:anywhere] ${
+              item.completed ? 'line-through text-fg-subtle' : 'text-white'
+            }`}
+          >
+            {item.title}
+          </span>
 
-            <button aria-label="Excluir item"
-              type="button"
-              onClick={() => onDeleteChecklistItem(item.id)}
-              className="opacity-0 group-hover:opacity-100 p-1 hover:text-rose-400 text-slate-400 transition-all rounded"
-              title="Excluir item"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        ))}
+          <button
+            aria-label={`Excluir "${item.title}"`}
+            type="button"
+            onClick={() => onDeleteChecklistItem(item.id)}
+            className="w-7 h-7 flex items-center justify-center text-fg-subtle hover:text-danger rounded-md shrink-0 cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity max-sm:opacity-100"
+            title="Excluir item"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      ))}
 
-        {checklists.length === 0 && !isAdding && (
-          <div className="py-6 text-center flex flex-col items-center justify-center gap-2 text-slate-400">
-            <CheckSquare className="w-5 h-5 opacity-40" />
-            <span className="text-xs font-medium">Nenhum item no checklist ainda.</span>
-          </div>
-        )}
-      </div>
+      {checklists.length === 0 && !isAdding && (
+        <p className="px-2.5 py-1.5 text-[13px] text-fg-subtle">Nenhum item no checklist ainda.</p>
+      )}
 
-      {/* Add Item Trigger / Input */}
+      {/* Novo item */}
       {isAdding ? (
-        <div className="space-y-2 pt-1">
-          <div className="flex gap-2">
-            <input
-              type="text"
-              autoFocus
-              placeholder="Descreva o item do checklist..."
-              value={newItemTitle}
-              onChange={(e) => setNewItemTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  handleAddNewItem(e);
-                } else if (e.key === 'Escape') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setIsAdding(false);
-                  setNewItemTitle('');
-                }
-              }}
-              className="flex-1 p-2.5 bg-raised border border-line rounded-xl text-xs font-semibold text-white placeholder-slate-400 focus:outline-none focus:border-positive"
-            />
-            <button
-              type="button"
-              disabled={!newItemTitle.trim()}
-              onClick={handleAddNewItem}
-              className="px-3.5 py-2.5 bg-gradient-to-r from-positive to-emerald-600 hover:opacity-95 disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1 shadow-sm cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Adicionar</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsAdding(false);
+        <div className="flex items-center gap-2 mt-1">
+          <input
+            ref={inputRef}
+            type="text"
+            aria-label="Novo item do checklist"
+            placeholder="Descreva o item e tecle Enter"
+            value={newItemTitle}
+            onChange={(e) => setNewItemTitle(e.target.value)}
+            onBlur={() => {
+              if (!newItemTitle.trim()) setIsAdding(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                handleAddNewItem(e);
+              } else if (e.key === 'Escape') {
+                // Esc só fecha o campo (não fecha a tarefa)
+                e.preventDefault();
+                e.stopPropagation();
+                e.nativeEvent.stopImmediatePropagation();
                 setNewItemTitle('');
-              }}
-              className="px-3 py-2.5 bg-line hover:bg-[#333] text-slate-300 rounded-xl text-xs font-semibold transition-all cursor-pointer"
-            >
-              Cancelar
-            </button>
-          </div>
+                setIsAdding(false);
+              }
+            }}
+            className="flex-1 min-w-0 h-10 px-3.5 !bg-canvas !rounded-xl text-sm text-white focus:outline-none"
+          />
+          <button
+            type="button"
+            disabled={!newItemTitle.trim()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleAddNewItem}
+            className="h-10 px-4 shrink-0 rounded-full bg-brand-gradient text-white text-sm font-semibold transition-all hover:opacity-95 active:scale-95 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+          >
+            Adicionar
+          </button>
         </div>
       ) : (
         <button
           type="button"
-          onClick={() => setIsAdding(true)}
-          className="flex items-center gap-1.5 py-2 px-3 text-xs font-bold text-slate-300 hover:text-white bg-raised hover:bg-[#252525] border border-line hover:border-positive/50 rounded-xl transition-all cursor-pointer w-fit"
+          onClick={openAdder}
+          className="self-start mt-1 inline-flex items-center gap-2 px-2.5 py-2 rounded-xl text-sm font-medium text-white hover:bg-panel transition-colors cursor-pointer"
         >
-          <Plus className="w-3.5 h-3.5 text-positive stroke-[2.5]" />
-          <span>Criar item no checklist</span>
+          <Plus className="w-4 h-4" />
+          Adicionar item
         </button>
       )}
     </div>

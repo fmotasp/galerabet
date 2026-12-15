@@ -8,10 +8,35 @@ import { Task, TaskStatus, SpineStatusConfig, Employee } from '../types';
 import { INITIAL_TASKS } from '../data/mockData';
 import { useTasksStore } from '../store/useTasksStore';
 import { createNotifications } from '../lib/notificationsService';
+import { getRestoreStatus, getStatusLabel, isArchivedStatus, normalizeTaskStatus } from '../lib/taskArchive';
+
+// Histórico vindo do banco: aceita texto JSON ou array e descarta registros automáticos genéricos
+const parseActivityLog = (raw: any): any[] => {
+  const list = typeof raw === 'string' ? JSON.parse(raw) : (raw || []);
+  return (Array.isArray(list) ? list : []).filter((act: any) => {
+    const userName = (act.user || '').trim().toLowerCase();
+    const userIn = (act.userInitials || '').trim().toUpperCase();
+    return userName !== 'sistema' && userIn !== 'SYS' && userName !== 'equipe' && userIn !== 'EQ';
+  });
+};
+
+// Mudanças para colunas de entrega/aprovação (não vale para Arquivado, que só guarda a tarefa)
+const isDeliveryStatus = (status: string, label: string) => {
+  if (isArchivedStatus(status)) return false;
+  const s = status.toLowerCase();
+  const l = label.toLowerCase();
+  return s === 'done' || s === 'postar' || s.includes('concl') || s.includes('post') || l.includes('concl') || l.includes('post') || l.includes('entreg');
+};
+
+const describeStatusChange = (status: string, label: string) => {
+  if (isArchivedStatus(status)) return { description: 'Demanda arquivada', details: `Movida para a coluna ${label}` };
+  if (isDeliveryStatus(status, label)) return { description: 'Demanda entregue para aprovação', details: `Concluída / Entregue no status "${label}"` };
+  return { description: `Status alterado para "${label}"`, details: `Movida para a coluna ${label}` };
+};
 
 export interface TasksContextType {
   tasks: Task[];
-  addTask: (newTaskData: Omit<Task, 'id' | 'createdAt'>) => Promise<void>;
+  addTask: (newTaskData: Omit<Task, 'id' | 'createdAt'>) => Promise<Task>;
   /** Cria várias tarefas de uma vez (importação). Devolve os ids criados e quantas falharam. */
   addTasksBulk: (
     list: Omit<Task, 'id' | 'createdAt'>[],
@@ -21,6 +46,9 @@ export interface TasksContextType {
   updateTask: (id: string, updates: Partial<Task>) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
   moveTaskStatus: (id: string, newStatus: TaskStatus) => Promise<void>;
+  /** Devolve uma tarefa arquivada/não postada para a coluna em que estava. */
+  /** columnIds: colunas atuais do quadro (o provider só conhece as padrão). */
+  restoreTask: (id: string, columnIds?: string[]) => Promise<void>;
   moveAllBacklogToDoneLocally: () => void;
   toggleFlagTask: (id: string) => Promise<void>;
   clearAllTasks: () => void;
@@ -108,7 +136,7 @@ export const TasksProvider: React.FC<{
       title: row.title,
       description: cleanDescription,
       category: row.category || 'Geral',
-      status: row.status as TaskStatus,
+      status: normalizeTaskStatus(row.status) as TaskStatus,
       dueDate: row.due_date,
       points: Number(row.points) || 0,
       isFlagged: Boolean(row.is_flagged),
@@ -128,18 +156,30 @@ export const TasksProvider: React.FC<{
       coverImageUrl: row.cover_image_url,
       coverAttachmentId: row.cover_attachment_id,
       lastMovedAt: Number(row.last_moved_at) || Date.now(),
-      activityLog: (typeof (row.activity_log || row.activityLog) === 'string' ? JSON.parse(row.activity_log || row.activityLog) : (row.activity_log || row.activityLog || [])).filter((act: any) => {
-        const userName = (act.user || '').trim().toLowerCase();
-        const userIn = (act.userInitials || '').trim().toUpperCase();
-        return userName !== 'sistema' && userIn !== 'SYS' && userName !== 'equipe' && userIn !== 'EQ';
-      }),
+      // O quadro busca as tarefas sem o histórico (economia de tráfego): undefined = "não carregado",
+      // diferente de [] = "sem histórico". Quem for gravar o histórico busca o completo antes (ensureActivityLog).
+      activityLog: 'activity_log' in row || 'activityLog' in row ? parseActivityLog(row.activity_log ?? row.activityLog) : undefined,
       createdAt: row.created_at ? row.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
     };
   };
 
+  // Histórico completo da tarefa: usa o que já está em memória ou busca no banco.
+  // Sem isso, mover um card do quadro regravava o histórico só com o último registro (apagando o resto).
+  const ensureActivityLog = async (id: string, known?: any[]): Promise<any[]> => {
+    if (known !== undefined) return known;
+    try {
+      const { data, error } = await supabase.from('tasks').select('activity_log').eq('id', id).single();
+      if (!error && data) return parseActivityLog(data.activity_log);
+    } catch (err) {
+      console.warn('[Supabase] Não foi possível carregar o histórico da tarefa:', err);
+    }
+    return [];
+  };
+
   // Busca direta e completa de tarefas no Supabase
   const fetchTasksFromSupabase = useCallback(async () => {
-    setIsLoadingTasks(true);
+    // Com o quadro já carregado, atualiza em silêncio: sem esqueleto de carregamento piscando na tela
+    if (useTasksStore.getState().tasks.length === 0) setIsLoadingTasks(true);
     console.log('[Supabase Tasks] Iniciando busca direta na tabela tasks...');
     try {
       // Retirado description, attachments, reference_images, comments, activity_log para economizar tráfego
@@ -209,15 +249,21 @@ export const TasksProvider: React.FC<{
       }
     });
 
-    // Comentado para economizar limite de Tráfego do Supabase (estava baixando 150 tarefas pesadas a cada troca de aba)
-    /* 
+    // Voltou para a aba depois de muito tempo fora: atualiza só as tarefas, em silêncio (sem tela de
+    // carregamento), para trazer o que mudou enquanto o tempo real estava desconectado.
+    // Trocas rápidas de aba não buscam nada (economia de tráfego do Supabase).
+    const STALE_AFTER_MS = 5 * 60 * 1000;
+    let hiddenAt: number | null = null;
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        fetchTasksFromSupabase();
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+      } else if (hiddenAt !== null) {
+        const awayMs = Date.now() - hiddenAt;
+        hiddenAt = null;
+        if (awayMs >= STALE_AFTER_MS) fetchTasksFromSupabase();
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    */
 
     // Quando qualquer usuário faz login ou troca de conta, busca imediatamente todas as tarefas do Supabase
     const handleLoginEvent = () => {
@@ -226,7 +272,7 @@ export const TasksProvider: React.FC<{
     window.addEventListener('spine_user_logged_in', handleLoginEvent);
 
     return () => {
-      // document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('spine_user_logged_in', handleLoginEvent);
       unsubscribe();
     };
@@ -518,38 +564,38 @@ export const TasksProvider: React.FC<{
     const targetTask = currentTasks.find((t) => t.id === id);
 
     let nextActivityLog = updates.activityLog ?? (targetTask?.activityLog ? [...targetTask.activityLog] : []);
+    // Registro de mudança de status a anexar ao histórico completo na hora de gravar
+    let pendingStatusActivity: any = null;
 
     if (targetTask && updates.status && updates.status !== targetTask.status) {
-      const currentStatusConfig = spineStatuses.find((s) => s.id === updates.status);
-      const statusLabel = currentStatusConfig?.label || updates.status;
-      const isApprovalOrDone =
-        updates.status === 'done' ||
-        updates.status === 'postar' ||
-        updates.status.toLowerCase().includes('concl') ||
-        updates.status.toLowerCase().includes('post') ||
-        statusLabel.toLowerCase().includes('concl') ||
-        statusLabel.toLowerCase().includes('post') ||
-        statusLabel.toLowerCase().includes('entreg');
+      const statusLabel = getStatusLabel(updates.status, spineStatuses);
+      const { description, details } = describeStatusChange(updates.status, statusLabel);
 
-      const statusActivity = {
+      pendingStatusActivity = {
         id: `act-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-        type: (isApprovalOrDone ? 'delivered' : 'status_changed') as any,
+        type: (isDeliveryStatus(updates.status, statusLabel) ? 'delivered' : 'status_changed') as any,
         user: actor.name || targetTask.assigneeName || 'Membro',
         userInitials: actor.initials || targetTask.assigneeInitials || 'MB',
         avatarUrl: actor.avatarUrl,
-        description: isApprovalOrDone ? 'Demanda entregue para aprovação' : `Status alterado para "${statusLabel}"`,
+        description,
         timestamp: new Date().toISOString(),
-        details: isApprovalOrDone ? `Concluída / Entregue no status "${statusLabel}"` : `Movida para a coluna ${statusLabel}`,
+        details,
+        fromStatus: targetTask.status,
+        toStatus: updates.status,
       };
 
-      nextActivityLog = [...nextActivityLog, statusActivity];
-      updates.activityLog = nextActivityLog;
+      nextActivityLog = [...nextActivityLog, pendingStatusActivity];
+      if (updates.activityLog !== undefined) updates.activityLog = nextActivityLog;
     }
 
     setTasks((prev) =>
       prev.map((t) => {
         if (t.id === id) {
-          const next = { ...t, ...updates, activityLog: nextActivityLog };
+          const next = { ...t, ...updates };
+          // Só mexe no histórico local se ele mudou e já estava carregado; senão continua "não carregado"
+          if (updates.activityLog !== undefined || (pendingStatusActivity && t.activityLog !== undefined)) {
+            next.activityLog = nextActivityLog;
+          }
           if (updates.status && updates.status !== t.status) {
             next.lastMovedAt = now;
           }
@@ -597,7 +643,14 @@ export const TasksProvider: React.FC<{
       if (updates.sprintId !== undefined) payload.sprint_id = updates.sprintId;
       if (updates.driveFolderId !== undefined) payload.drive_folder_id = updates.driveFolderId;
       if (updates.driveFolderUrl !== undefined) payload.drive_folder_url = updates.driveFolderUrl;
-      if (updates.activityLog !== undefined) payload.activity_log = updates.activityLog;
+      if (updates.activityLog !== undefined) {
+        payload.activity_log = updates.activityLog;
+      } else if (pendingStatusActivity) {
+        // Histórico não veio junto: busca o completo no banco e só acrescenta a mudança de status
+        const fullLog = await ensureActivityLog(id, targetTask?.activityLog);
+        payload.activity_log = [...fullLog, pendingStatusActivity];
+        setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, activityLog: payload.activity_log } : t)));
+      }
 
       const { error: sbErr } = await supabase.from('tasks').update(payload).eq('id', id);
       if (sbErr) {
@@ -680,19 +733,13 @@ export const TasksProvider: React.FC<{
     if (oldStatus === newStatus) return;
 
     const now = Date.now();
-    const currentStatusConfig = spineStatuses.find((s) => s.id === newStatus);
-    const statusLabel = currentStatusConfig?.label || newStatus;
+    const statusLabel = getStatusLabel(newStatus, spineStatuses);
+    const isParked = isArchivedStatus(newStatus);
+    const isApprovalOrDone = isDeliveryStatus(newStatus, statusLabel);
 
-    const isApprovalOrDone =
-      newStatus === 'done' ||
-      newStatus === 'postar' ||
-      newStatus.toLowerCase().includes('concl') ||
-      newStatus.toLowerCase().includes('post') ||
-      statusLabel.toLowerCase().includes('concl') ||
-      statusLabel.toLowerCase().includes('post') ||
-      statusLabel.toLowerCase().includes('entreg');
-
-    const nextDeliveredAt = isApprovalOrDone
+    const nextDeliveredAt = isParked
+      ? targetTask.deliveredAt
+      : isApprovalOrDone
       ? (targetTask.deliveredAt || new Date().toLocaleDateString('pt-BR'))
       : (newStatus === 'in_review' || newStatus.toLowerCase().includes('revis') ? undefined : targetTask.deliveredAt);
 
@@ -712,12 +759,14 @@ export const TasksProvider: React.FC<{
       user: actorName,
       userInitials: actorInitials,
       avatarUrl: actorAvatar,
-      description: isApprovalOrDone ? 'Demanda entregue para aprovação' : `Status alterado para "${statusLabel}"`,
+      ...describeStatusChange(newStatus, statusLabel),
       timestamp: new Date().toISOString(),
-      details: isApprovalOrDone ? `Concluída / Entregue no status "${statusLabel}"` : `Movida para a coluna ${statusLabel}`,
+      fromStatus: oldStatus,
+      toStatus: newStatus,
     };
 
-    const nextActivityLog = [...(targetTask.activityLog || []), newActivity];
+    // Mostra a mudança na hora; o histórico completo (se não estava carregado) é buscado antes de gravar
+    let nextActivityLog = [...(targetTask.activityLog || []), newActivity];
 
     setTasks((prev) =>
       prev.map((t) => {
@@ -741,6 +790,11 @@ export const TasksProvider: React.FC<{
 
 
     try {
+      if (targetTask.activityLog === undefined) {
+        const fullLog = await ensureActivityLog(id);
+        nextActivityLog = [...fullLog, newActivity];
+        setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, activityLog: nextActivityLog } : t)));
+      }
       const updatePayload: Record<string, any> = {
         status: newStatus,
         last_moved_at: now,
@@ -779,7 +833,9 @@ export const TasksProvider: React.FC<{
       console.warn('Supabase move status warning:', sbErr);
     }
 
-    if (newStatus === 'done' || newStatus.toLowerCase().includes('concl') || newStatus.toLowerCase().includes('done')) {
+    if (isParked) {
+      addToast('Tarefa arquivada 🗂️', `"${targetTask.title}" foi para a coluna ${statusLabel}.`, 'info');
+    } else if (newStatus === 'done' || newStatus.toLowerCase().includes('concl') || newStatus.toLowerCase().includes('done')) {
       addActivity(targetTask.assigneeName || 'User', targetTask.assigneeInitials || 'US', `completed task "${targetTask.title}"`, 'green');
       addToast('Task Completed! 🎉', `"${targetTask.title}" is now done.`);
     } else {
@@ -814,6 +870,18 @@ export const TasksProvider: React.FC<{
       }
     } catch (_) {}
   }, [spineStatuses, currentUser, addActivity, addToast, setTasks]);
+
+  // Tira a tarefa de Arquivado e devolve para a coluna onde ela estava antes
+  const restoreTask = useCallback(async (id: string, columnIds?: string[]) => {
+    const targetTask = useTasksStore.getState().tasks.find((t) => t.id === id);
+    if (!targetTask) return;
+    const log = await ensureActivityLog(id, targetTask.activityLog);
+    const target = getRestoreStatus(log, columnIds && columnIds.length > 0 ? columnIds : spineStatuses.map((s) => s.id));
+    if (targetTask.activityLog === undefined) {
+      setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, activityLog: log } : t)));
+    }
+    await moveTaskStatus(id, target);
+  }, [spineStatuses, moveTaskStatus, setTasks]);
 
   const moveAllBacklogToDoneLocally = () => {
     const count = tasks.filter(
@@ -921,6 +989,7 @@ export const TasksProvider: React.FC<{
         updateTask,
         deleteTask,
         moveTaskStatus,
+        restoreTask,
         moveAllBacklogToDoneLocally,
         toggleFlagTask,
         clearAllTasks,

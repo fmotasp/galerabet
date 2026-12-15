@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Users,
   Plus,
@@ -14,15 +14,91 @@ import {
   ShieldCheck,
   Zap,
   Box,
-  Layers,
   X,
-  Clock,
+  MoreHorizontal,
+  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Employee, Project } from '../../types';
-import { Button, Input, Badge, Avatar } from '../ui';
+import { Button, Input, Avatar, Modal, PageHeader, Pill, SectionLabel } from '../ui';
 import { isTaskCompleted } from '../../lib/taskDateUtils';
 import { confirmDialog } from '../../lib/dialogs';
+
+/* Avatar 32 do Figma: iniciais sobre o degradê da marca quando não há foto. */
+const AVATAR_32 = '!w-8 !h-8 [&>div]:bg-brand-gradient [&>div]:border-0 [&>div]:text-[11px]';
+
+/* Colunas das tabelas (cabeçalho e linhas usam a mesma grade). */
+const EMPLOYEE_GRID =
+  'grid grid-cols-[minmax(220px,2.4fr)_minmax(120px,1.3fr)_minmax(120px,1.2fr)_minmax(110px,1fr)_minmax(110px,1fr)_minmax(100px,1fr)_minmax(100px,1fr)_40px] items-center gap-4';
+const CLIENT_GRID =
+  'grid grid-cols-[minmax(220px,2.4fr)_minmax(160px,1.6fr)_minmax(120px,1fr)_minmax(90px,0.8fr)_minmax(150px,1.3fr)_40px] items-center gap-4';
+
+const STATUS_PILL: Record<Employee['status'], { label: string; dot: string }> = {
+  online: { label: 'Online', dot: 'var(--color-positive)' },
+  busy: { label: 'Ocupado', dot: 'var(--color-danger)' },
+  away: { label: 'Ausente', dot: 'var(--color-gold)' },
+  offline: { label: 'Offline', dot: 'var(--color-fg-subtle)' },
+};
+
+interface RowMenuItem {
+  label: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  danger?: boolean;
+}
+
+/** Menu "..." no fim da linha (Figma). Só aparência: chama as mesmas ações de antes. */
+const RowMenu: React.FC<{ label: string; items: RowMenuItem[] }> = ({ label, items }) => {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  return (
+    <div className="relative flex justify-end" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="h-8 w-8 inline-flex items-center justify-center rounded-full text-fg-muted hover:text-white hover:bg-panel transition-colors cursor-pointer"
+      >
+        <MoreHorizontal className="w-4 h-4" />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <div
+            role="menu"
+            className="absolute right-0 top-9 z-40 min-w-[168px] rounded-2xl bg-popover border !border-line-strong p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.45)]"
+          >
+            {items.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  item.onClick();
+                }}
+                className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-colors cursor-pointer ${
+                  item.danger ? 'text-danger hover:bg-danger-soft' : 'text-white hover:bg-panel'
+                }`}
+              >
+                <span className="shrink-0 [&_svg]:w-3.5 [&_svg]:h-3.5">{item.icon}</span>
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
 
 export const RegistrationsView: React.FC = () => {
   const {
@@ -188,407 +264,355 @@ export const RegistrationsView: React.FC = () => {
     return Math.round((completed / empTasks.length) * 100);
   };
 
+
+  const getAccessLabel = (emp: Employee) =>
+    emp.roleType === 'admin' ? 'Admin' : emp.roleType === 'manager' ? 'Gestor' : 'Colaborador';
+
+  const subTabs: { id: 'employees' | 'clients'; label: string }[] = [
+    { id: 'employees', label: `Funcionários (${employees.length})` },
+    { id: 'clients', label: `Clientes (${filteredProjects.length})` },
+  ];
+
   return (
-    <div className="space-y-8 max-w-7xl mx-auto pb-16 animate-in fade-in duration-200">
-      {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-surface p-6 rounded-3xl border border-white/5 shadow-xl">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-brand flex items-center justify-center text-white font-semibold shadow-lg">
-              <Layers className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">
-                Central de Cadastros
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-                Gerencie todos os Funcionários, Equipes, Clientes e Etiquetas do sistema.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Action Button */}
-        <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="md"
-            onClick={() => {
-              window.dispatchEvent(new Event('spine_user_logged_in'));
-            }}
-            title="Atualizar lista de funcionários e clientes do banco de dados"
-            className="px-3.5 py-2.5 text-xs font-bold text-slate-300 hover:text-white bg-canvas hover:bg-[#2c2c2c] border border-line-hover rounded-xl"
-          >
-            Sincronizar
-          </Button>
-
-          {activeSubTab === 'employees' ? (
+    <div className="flex flex-col gap-5 pb-16 animate-in fade-in duration-200">
+      {/* Cabeçalho da página */}
+      <PageHeader
+        title="Central de Cadastros"
+        subtitle="Gerencie todos os Funcionários, Equipes, Clientes e Etiquetas do sistema."
+        actions={
+          <>
             <Button
-              id="btn-cadastrar-funcionario"
-              variant="primary"
+              variant="secondary"
               size="md"
-              onClick={() => setIsNewEmployeeModalOpen(true)}
-              leftIcon={<Plus className="w-4 h-4 stroke-[3]" />}
-              className="px-5 py-2.5 shadow-lg text-sm font-semibold"
+              onClick={() => {
+                window.dispatchEvent(new Event('spine_user_logged_in'));
+              }}
+              title="Atualizar lista de funcionários e clientes do banco de dados"
+              leftIcon={<RefreshCw className="w-4 h-4" />}
             >
-              Novo Funcionário
+              Sincronizar
             </Button>
-          ) : (
-            <Button
-              id="btn-cadastrar-cliente"
-              variant="primary"
-              size="md"
-              onClick={() => setIsNewProjectModalOpen(true)}
-              leftIcon={<Plus className="w-4 h-4 stroke-[3]" />}
-              className="px-5 py-2.5 shadow-lg text-sm font-semibold"
-            >
-              Novo Cliente
-            </Button>
-          )}
+
+            {activeSubTab === 'employees' ? (
+              <Button
+                id="btn-cadastrar-funcionario"
+                variant="primary"
+                size="md"
+                onClick={() => setIsNewEmployeeModalOpen(true)}
+                leftIcon={<Plus className="w-4 h-4" />}
+              >
+                Novo funcionário
+              </Button>
+            ) : (
+              <Button
+                id="btn-cadastrar-cliente"
+                variant="primary"
+                size="md"
+                onClick={() => setIsNewProjectModalOpen(true)}
+                leftIcon={<Plus className="w-4 h-4" />}
+              >
+                Novo cliente
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {/* Abas + busca */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div role="tablist" className="flex items-center gap-1">
+          {subTabs.map((t) => {
+            const active = activeSubTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setActiveSubTab(t.id);
+                  setSearchQuery('');
+                }}
+                className={`rounded-full px-3.5 py-[7px] text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  active ? 'bg-surface text-white' : 'text-fg-muted hover:text-white'
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
         </div>
-      </div>
 
-      {/* Tabs Navigation (Funcionários vs Clientes) */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-white/5 pb-4">
-        <div className="flex items-center gap-2 bg-surface p-1.5 rounded-2xl border border-white/5">
-          <button
-            onClick={() => {
-              setActiveSubTab('employees');
-              setSearchQuery('');
-            }}
-            className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-              activeSubTab === 'employees'
-                ? 'bg-gradient-to-r from-brand to-brand-alt text-white shadow-md shadow-brand/25'
-                : 'text-fg-muted hover:text-white hover:bg-line'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Funcionários ({employees.length})</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveSubTab('clients');
-              setSearchQuery('');
-            }}
-            className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-              activeSubTab === 'clients'
-                ? 'bg-gradient-to-r from-brand to-brand-alt text-white shadow-md shadow-brand/25'
-                : 'text-fg-muted hover:text-white hover:bg-line'
-            }`}
-          >
-            <Building2 className="w-4 h-4" />
-            <span>Clientes ({filteredProjects.length})</span>
-          </button>
-        </div>
-
-        {/* Search Input */}
-        <div className="w-full sm:w-80">
-          <Input
+        <label className="w-full sm:w-80 h-10 flex items-center gap-2.5 rounded-full border !border-line-strong px-4 focus-within:!border-brand transition-colors">
+          <Search className="w-4 h-4 text-fg-subtle shrink-0" aria-hidden />
+          <input
             type="text"
+            aria-label={activeSubTab === 'employees' ? 'Buscar funcionário' : 'Buscar cliente'}
             placeholder={activeSubTab === 'employees' ? 'Buscar funcionário, cargo ou tag...' : 'Buscar cliente...'}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            leftIcon={<Search className="w-4 h-4" />}
-            className="!bg-surface !border-white/5 focus:!border-brand py-2 text-xs sm:text-sm font-medium"
+            className="bg-transparent flex-1 min-w-0 h-full text-[13px] text-white placeholder:text-fg-subtle focus:!border-transparent focus:!shadow-none"
           />
-        </div>
+        </label>
       </div>
 
-      {/* SUB-TAB 1: FUNCIONÁRIOS */}
+      {/* SUB-ABA 1: FUNCIONÁRIOS */}
       {activeSubTab === 'employees' && (
-        <div className="space-y-6">
-          {/* Department and Tag Filters */}
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 bg-surface p-3 rounded-2xl border border-white/5">
-            <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5 px-2 mb-1 sm:mb-0">
-              <Tag className="w-3.5 h-3.5 text-brand" />
-              Filtrar por Tag:
-            </span>
+        <>
+          {/* Filtro por etiqueta */}
+          {allUniqueTags.length > 0 && (
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
+              <span className="flex items-center gap-1.5 pr-1 text-[13px] font-medium text-fg-muted">
+                <Tag className="w-3.5 h-3.5 text-brand" />
+                Etiquetas
+              </span>
 
-            {/* Mobile Dropdown */}
-            <div className="relative w-full sm:hidden">
-              <select
-                value={selectedTagFilter}
-                onChange={(e) => setSelectedTagFilter(e.target.value)}
-                className="appearance-none w-full bg-canvas border border-line text-white text-sm font-medium py-2.5 pl-4 pr-8 rounded-xl focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30 transition-colors"
-              >
-                <option value="All">TODAS AS TAGS</option>
-                {allUniqueTags.map((tag) => (
-                  <option key={tag} value={tag}>
-                    {tag}
-                  </option>
-                ))}
-              </select>
-            </div>
+              {/* Mobile */}
+              <div className="relative w-full sm:hidden">
+                <select
+                  value={selectedTagFilter}
+                  onChange={(e) => setSelectedTagFilter(e.target.value)}
+                  className="appearance-none w-full bg-surface border border-line text-white text-[13px] font-medium py-2.5 pl-4 pr-8 rounded-xl focus:outline-none focus:border-brand"
+                >
+                  <option value="All">Todas as etiquetas</option>
+                  {allUniqueTags.map((tag) => (
+                    <option key={tag} value={tag}>
+                      {tag}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            {/* Desktop Buttons */}
-            <div className="hidden sm:flex flex-wrap items-center gap-2">
-              <button
-                onClick={() => setSelectedTagFilter('All')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  selectedTagFilter === 'All'
-                    ? 'bg-gradient-to-r from-brand to-brand-alt text-white'
-                    : 'bg-canvas text-slate-400 hover:text-white border border-line'
-                }`}
-              >
-                Todas as tags
-              </button>
-
-              {allUniqueTags.map((tag) => (
+              {/* Desktop */}
+              <div className="hidden sm:flex flex-wrap items-center gap-2">
                 <button
-                  key={tag}
-                  onClick={() => setSelectedTagFilter(tag === selectedTagFilter ? 'All' : tag)}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all cursor-pointer ${
-                    selectedTagFilter === tag
-                      ? 'bg-gradient-to-r from-brand to-brand-alt text-white shadow-sm'
-                      : 'bg-canvas text-slate-300 hover:text-white border border-line'
+                  type="button"
+                  onClick={() => setSelectedTagFilter('All')}
+                  className={`rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors cursor-pointer ${
+                    selectedTagFilter === 'All' ? 'bg-ink text-on-ink' : 'bg-surface text-white hover:bg-line'
                   }`}
                 >
-                  {tag}
+                  Todas
                 </button>
-              ))}
+                {allUniqueTags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setSelectedTagFilter(tag === selectedTagFilter ? 'All' : tag)}
+                    className={`rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors cursor-pointer ${
+                      selectedTagFilter === tag ? 'bg-ink text-on-ink' : 'bg-surface text-white hover:bg-line'
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* Employees List */}
           {filteredEmployees.length === 0 ? (
-            <div className="p-12 text-center bg-surface rounded-3xl border border-white/5">
-              <Users className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-              <h3 className="text-lg font-bold text-white">Nenhum funcionário cadastrado</h3>
-              <p className="text-xs text-slate-400 mt-1">
-                Clique no botão "Novo Funcionário" acima para cadastrar seu primeiro membro da equipe.
+            <div className="rounded-panel bg-surface p-12 text-center">
+              <Users className="w-10 h-10 text-fg-subtle mx-auto mb-3" />
+              <h3 className="text-[15px] leading-[22px] font-semibold text-white">Nenhum funcionário cadastrado</h3>
+              <p className="text-xs text-fg-muted mt-1">
+                Clique no botão "Novo funcionário" acima para cadastrar seu primeiro membro da equipe.
               </p>
               <Button
                 variant="primary"
                 size="sm"
                 onClick={() => setIsNewEmployeeModalOpen(true)}
                 leftIcon={<Plus className="w-4 h-4" />}
-                className="mt-4 px-4 py-2 font-bold shadow-md text-xs"
+                className="mt-4"
               >
-                Cadastrar Agora
+                Cadastrar agora
               </Button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredEmployees.map((emp, index) => {
-                const efficiency = getEmployeeEfficiency(emp);
-                const borderRing = getAvatarBorderColor(index);
-                const totalSegments = 4;
-                const filledSegments = Math.round((efficiency / 100) * totalSegments);
+            <div className="rounded-panel bg-surface p-2 overflow-x-auto xl:overflow-visible">
+              <div className="min-w-[1000px]">
+                {/* Cabeçalho */}
+                <div className={`${EMPLOYEE_GRID} rounded-[14px] bg-panel px-4 py-3`}>
+                  <SectionLabel>Nome</SectionLabel>
+                  <SectionLabel>Cargo</SectionLabel>
+                  <SectionLabel>Equipe</SectionLabel>
+                  <SectionLabel>Acesso</SectionLabel>
+                  <SectionLabel>Demandas ativas</SectionLabel>
+                  <SectionLabel>Conclusão</SectionLabel>
+                  <SectionLabel>Status</SectionLabel>
+                  <span />
+                </div>
 
-                return (
-                  <div
-                    key={emp.id}
-                    onClick={() => setEditingEmployee(emp)}
-                    className="group bg-surface hover:bg-raised rounded-3xl border border-white/5 hover:border-line-hover transition-all duration-300 shadow-lg hover:shadow-2xl hover:-translate-y-1 cursor-pointer flex flex-col justify-between overflow-hidden relative"
-                  >
-                    {/* Top Right Actions */}
-                    <div className="absolute top-4 right-4 z-10">
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingEmployee(emp);
-                          }}
-                          className="p-1.5 text-slate-400 hover:text-brand rounded-lg hover:bg-line"
-                          title="Editar Membro"
-                          aria-label="Editar Membro"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            if (await confirmDialog({ message: `Deseja realmente excluir ${emp.name}?`, tone: 'danger' })) {
-                              deleteEmployee(emp.id);
-                            }
-                          }}
-                          className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg hover:bg-rose-500/10"
-                          title="Excluir Membro"
-                          aria-label="Excluir Membro"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                    </div>
+                {filteredEmployees.map((emp, index) => {
+                  const efficiency = getEmployeeEfficiency(emp);
+                  const activeCount = getEmployeeTasks(emp).filter((t) => !isTaskCompleted(t)).length;
+                  const access = getAccessLabel(emp);
+                  const status = STATUS_PILL[emp.status] || STATUS_PILL.offline;
+                  const isLast = index === filteredEmployees.length - 1;
 
-                    {/* Card Body: Centered Avatar, Name, Email, Productivity */}
-                    <div className="p-6 pt-7 flex flex-col items-center text-center">
-                      {/* Avatar with Ring & Status Dot */}
-                      <div className="relative mb-3.5">
-                        <div className={`p-1 rounded-full ring-2 ${borderRing} transition-transform group-hover:scale-105 duration-300`}>
-                          <Avatar
-                            src={emp.avatarUrl}
-                            name={emp.name}
-                            alt={emp.name}
-                            size="xl"
-                            status={getStatusDot(emp.status)}
-                            className="!w-16 !h-16 shadow-md [&>div]:bg-canvas [&>div]:text-brand [&>div]:border [&>div]:border-white/5 [&>div]:text-lg [&>div]:font-semibold"
-                          />
+                  return (
+                    <div
+                      key={emp.id}
+                      onClick={() => setEditingEmployee(emp)}
+                      className={`${EMPLOYEE_GRID} px-4 py-3 cursor-pointer transition-colors hover:bg-panel/60 rounded-[14px] ${
+                        isLast ? '' : 'border-b !border-line rounded-b-none'
+                      }`}
+                    >
+                      {/* Nome + e-mail */}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Avatar src={emp.avatarUrl} name={emp.name} alt={emp.name} size="md" className={AVATAR_32} />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-white truncate">{emp.name}</p>
+                          <p className="text-xs text-fg-muted truncate">
+                            {emp.email || `${emp.name.toLowerCase().replace(/\s+/g, '.')}@gmail.com`}
+                          </p>
                         </div>
                       </div>
 
-                      {/* Name */}
-                      <h3 className="font-bold text-white text-base tracking-tight group-hover:text-brand transition-colors leading-tight truncate max-w-[200px]">
-                        {emp.name}
-                      </h3>
+                      {/* Cargo */}
+                      <span className="text-sm text-white truncate">{emp.role || 'Colaborador'}</span>
 
-                      {/* Email */}
-                      <p className="text-xs text-slate-400 mt-1 truncate max-w-[220px]">
-                        {emp.email || `${emp.name.toLowerCase().replace(/\s+/g, '.')}@gmail.com`}
-                      </p>
-
-                      {/* Progress Bar / Time Log */}
-                      <div className="mt-5 w-full flex items-center justify-center gap-2.5">
-                        <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <div className="flex items-center gap-1.5 flex-1 max-w-[130px]">
-                          {Array.from({ length: totalSegments }).map((_, sIdx) => {
-                            const isFilled = sIdx < filledSegments;
-                            return (
-                              <div
-                                key={sIdx}
-                                className={`h-1.5 rounded-full flex-1 transition-all ${
-                                  isFilled ? 'bg-brand' : 'bg-line'
-                                }`}
-                              />
-                            );
-                          })}
-                        </div>
-                        <span className="text-xs font-bold text-white shrink-0 min-w-[34px] text-right">
-                          {efficiency}%
-                        </span>
+                      {/* Equipe */}
+                      <div className="min-w-0">
+                        {emp.department ? (
+                          <Pill dotColor={emp.labelColor || 'var(--color-brand)'} className="max-w-full">
+                            <span className="truncate">{emp.department}</span>
+                          </Pill>
+                        ) : (
+                          <span className="text-sm text-fg-subtle">—</span>
+                        )}
                       </div>
-                    </div>
 
-                    {/* Card Footer: Role in Uppercase */}
-                    <div className="bg-surface px-4 py-3 border-t border-line text-center">
-                      <span className="text-xs font-medium text-slate-300 group-hover:text-white transition-colors truncate block">
-                        {emp.role || emp.department || 'COLABORADOR'}
-                      </span>
+                      {/* Acesso */}
+                      <div>
+                        <Pill tone={access === 'Colaborador' ? 'neutral' : 'ink'}>{access}</Pill>
+                      </div>
+
+                      {/* Demandas ativas */}
+                      <span className="text-sm text-white tabular-nums">{activeCount}</span>
+
+                      {/* Conclusão (antiga barra de eficiência) */}
+                      <div className="flex items-center gap-2" title={`${efficiency}% das demandas concluídas`}>
+                        <div className="h-1.5 w-14 rounded-full bg-panel overflow-hidden">
+                          <div className="h-full rounded-full bg-brand-gradient" style={{ width: `${efficiency}%` }} />
+                        </div>
+                        <span className="text-xs font-medium text-fg-muted tabular-nums">{efficiency}%</span>
+                      </div>
+
+                      {/* Status */}
+                      <div>
+                        <Pill dotColor={status.dot}>{status.label}</Pill>
+                      </div>
+
+                      {/* Ações */}
+                      <RowMenu
+                        label={`Ações de ${emp.name}`}
+                        items={[
+                          {
+                            label: 'Editar',
+                            icon: <Edit2 />,
+                            onClick: () => setEditingEmployee(emp),
+                          },
+                          {
+                            label: 'Excluir',
+                            icon: <Trash2 />,
+                            danger: true,
+                            onClick: async () => {
+                              if (await confirmDialog({ message: `Deseja realmente excluir ${emp.name}?`, tone: 'danger' })) {
+                                deleteEmployee(emp.id);
+                              }
+                            },
+                          },
+                        ]}
+                      />
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
-        </div>
+        </>
       )}
 
-      {/* SUB-TAB 2: CLIENTES & PROJETOS */}
+      {/* SUB-ABA 2: CLIENTES */}
       {activeSubTab === 'clients' && (
-        <div className="space-y-6">
+        <>
           {filteredProjects.length === 0 ? (
-            <div className="p-12 text-center bg-surface rounded-3xl border border-white/5">
-              <Building2 className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-              <h3 className="text-lg font-bold text-white">Nenhum cliente cadastrado</h3>
-              <p className="text-xs text-slate-400 mt-1">
-                Clique no botão "Novo Cliente" acima para cadastrar seu primeiro cliente.
+            <div className="rounded-panel bg-surface p-12 text-center">
+              <Building2 className="w-10 h-10 text-fg-subtle mx-auto mb-3" />
+              <h3 className="text-[15px] leading-[22px] font-semibold text-white">Nenhum cliente cadastrado</h3>
+              <p className="text-xs text-fg-muted mt-1">
+                Clique no botão "Novo cliente" acima para cadastrar seu primeiro cliente.
               </p>
               <Button
                 variant="primary"
                 size="sm"
                 onClick={() => setIsNewProjectModalOpen(true)}
                 leftIcon={<Plus className="w-4 h-4" />}
-                className="mt-4 px-4 py-2 font-bold text-xs"
+                className="mt-4"
               >
-                Cadastrar Agora
+                Cadastrar agora
               </Button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredProjects.map((proj) => {
-                const projTasks = tasks.filter((t) => t.projectId === proj.id);
-                const completedTasks = projTasks.filter((t) => t.status === 'done').length;
-                const progressPct =
-                  projTasks.length > 0 ? Math.round((completedTasks / projTasks.length) * 100) : 0;
+            <div className="rounded-panel bg-surface p-2 overflow-x-auto xl:overflow-visible">
+              <div className="min-w-[880px]">
+                <div className={`${CLIENT_GRID} rounded-[14px] bg-panel px-4 py-3`}>
+                  <SectionLabel>Cliente</SectionLabel>
+                  <SectionLabel>Membros atribuídos</SectionLabel>
+                  <SectionLabel>Categoria</SectionLabel>
+                  <SectionLabel>Demandas</SectionLabel>
+                  <SectionLabel>Progresso</SectionLabel>
+                  <span />
+                </div>
 
-                return (
-                  <div
-                    key={proj.id}
-                    className="bg-surface rounded-3xl p-5 border border-white/5 hover:border-line-hover shadow-lg transition-all group flex flex-col justify-between"
-                  >
-                    <div>
-                      {/* Card Header: Icon/Logo, Name, Category & Actions */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div
-                          className="flex items-center gap-3 cursor-pointer"
-                          onClick={() => setSelectedProjectForDetail(proj)}
-                        >
-                          {proj.logoUrl ? (
-                            <img
-                              src={proj.logoUrl}
-                              alt={proj.name}
-                              className="w-12 h-12 object-contain shrink-0 drop-shadow-md"
-                            />
-                          ) : (
-                            <div
-                              className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-md ${
-                                proj.iconColor || 'bg-blue-600'
-                              }`}
-                            >
-                              {getProjectIcon(proj.iconType)}
-                            </div>
-                          )}
+                {filteredProjects.map((proj, index) => {
+                  const projTasks = tasks.filter((t) => t.projectId === proj.id);
+                  const completedTasks = projTasks.filter((t) => t.status === 'done').length;
+                  const progressPct =
+                    projTasks.length > 0 ? Math.round((completedTasks / projTasks.length) * 100) : 0;
+                  const isLast = index === filteredProjects.length - 1;
+                  const memberIds = proj.teamMemberIds || [];
 
-                          <div>
-                            <h3 className="font-bold text-white text-base group-hover:text-gold transition-colors leading-tight">
-                              {proj.name}
-                            </h3>
-                            <p className="text-xs text-white/90 font-medium mt-0.5">{proj.category}</p>
+                  return (
+                    <div
+                      key={proj.id}
+                      className={`${CLIENT_GRID} px-4 py-3 ${isLast ? '' : 'border-b !border-line'}`}
+                    >
+                      {/* Cliente: logo + nome + descrição */}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProjectForDetail(proj)}
+                        className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
+                      >
+                        {proj.logoUrl ? (
+                          <img
+                            src={proj.logoUrl}
+                            alt={proj.name}
+                            className="w-8 h-8 rounded-[10px] object-contain shrink-0 bg-panel"
+                          />
+                        ) : (
+                          <div
+                            className={`w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 [&_svg]:!w-4 [&_svg]:!h-4 ${
+                              proj.iconColor || 'bg-brand-gradient'
+                            }`}
+                          >
+                            {getProjectIcon(proj.iconType)}
                           </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-white truncate group-hover:text-brand transition-colors">
+                            {proj.name}
+                          </p>
+                          {proj.description && (
+                            <p className="text-xs text-fg-muted truncate">{proj.description}</p>
+                          )}
                         </div>
+                      </button>
 
-                        {/* Actions */}
-                        <div className="flex items-center gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setEditingProject(proj)}
-                            className="p-1.5 text-white hover:text-gold rounded-lg hover:bg-slate-800"
-                            title="Editar cliente"
-                            aria-label="Editar cliente"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={async () => {
-                              if (await confirmDialog({ message: `Deseja realmente excluir o cliente ${proj.name}?`, tone: 'danger' })) {
-                                deleteProject(proj.id);
-                              }
-                            }}
-                            className="p-1.5 text-white hover:text-rose-400 rounded-lg hover:bg-rose-500/10"
-                            title="Excluir cliente"
-                            aria-label="Excluir cliente"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      </div>
-
-                      {/* Description */}
-                      {proj.description && (
-                        <p className="text-xs text-white/90 mt-3 line-clamp-2 leading-relaxed">
-                          {proj.description}
-                        </p>
-                      )}
-
-                      {/* Team Members in Project */}
-                      <div className="mt-4 pt-3 border-t border-slate-800/80">
-                        <div className="flex items-center justify-between text-xs text-white mb-2">
-                          <span>Membros Atribuídos:</span>
-                          <span className="font-bold text-white">
-                            {proj.teamMemberIds ? proj.teamMemberIds.length : 0}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center -space-x-2 overflow-hidden">
-                          {(proj.teamMemberIds || []).slice(0, 5).map((mId) => {
+                      {/* Membros */}
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-center -space-x-2">
+                          {memberIds.slice(0, 5).map((mId) => {
                             const emp = employees.find((e) => e.id === mId);
                             if (!emp) return null;
                             return (
@@ -598,109 +622,120 @@ export const RegistrationsView: React.FC = () => {
                                 name={emp.name}
                                 alt={emp.name}
                                 size="sm"
-                                className="!w-7 !h-7 ring-2 ring-field"
+                                className="!w-7 !h-7 ring-2 ring-surface [&>div]:bg-brand-gradient [&>div]:border-0 [&>div]:text-[10px]"
                                 title={emp.name}
                               />
                             );
                           })}
                         </div>
-                      </div>
-                    </div>
-
-                    {/* Progress Bar & Footer */}
-                    <div className="mt-5 pt-3 border-t border-slate-800 space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-white">Progresso</span>
-                        <span className="font-bold text-white">{progressPct}%</span>
-                      </div>
-                      <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-gold rounded-full transition-all duration-300"
-                          style={{ width: `${progressPct}%` }}
-                        />
+                        <span className="text-xs text-fg-muted tabular-nums">{memberIds.length}</span>
                       </div>
 
-                      <div className="flex items-center justify-between text-xs pt-1">
-                        <span className="text-white">{projTasks.length} demandas</span>
-                        <button
-                          onClick={() => setSelectedProjectForDetail(proj)}
-                          className="text-xs font-bold text-white hover:text-gold flex items-center gap-1 cursor-pointer"
-                        >
-                          <span>Detalhes</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </button>
+                      {/* Categoria */}
+                      <div className="min-w-0">
+                        {proj.category ? (
+                          <Pill className="max-w-full">
+                            <span className="truncate">{proj.category}</span>
+                          </Pill>
+                        ) : (
+                          <span className="text-sm text-fg-subtle">—</span>
+                        )}
                       </div>
+
+                      {/* Demandas */}
+                      <span className="text-sm text-white tabular-nums">{projTasks.length}</span>
+
+                      {/* Progresso */}
+                      <div className="flex items-center gap-2.5">
+                        <div className="h-1.5 flex-1 max-w-[110px] rounded-full bg-panel overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-brand-gradient transition-all duration-300"
+                            style={{ width: `${progressPct}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-medium text-fg-muted tabular-nums">{progressPct}%</span>
+                      </div>
+
+                      {/* Ações */}
+                      <RowMenu
+                        label={`Ações de ${proj.name}`}
+                        items={[
+                          {
+                            label: 'Detalhes',
+                            icon: <ExternalLink />,
+                            onClick: () => setSelectedProjectForDetail(proj),
+                          },
+                          {
+                            label: 'Editar',
+                            icon: <Edit2 />,
+                            onClick: () => setEditingProject(proj),
+                          },
+                          {
+                            label: 'Excluir',
+                            icon: <Trash2 />,
+                            danger: true,
+                            onClick: async () => {
+                              if (await confirmDialog({ message: `Deseja realmente excluir o cliente ${proj.name}?`, tone: 'danger' })) {
+                                deleteProject(proj.id);
+                              }
+                            },
+                          },
+                        ]}
+                      />
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
-        </div>
+        </>
       )}
 
       {/* MODAL RÁPIDO PARA GERENCIAR ETIQUETAS DO FUNCIONÁRIO */}
       {tagModalEmployee && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs transition-opacity"
-            onClick={() => setTagModalEmployee(null)}
-          />
-          <div className="relative bg-field rounded-3xl shadow-2xl border border-slate-700 max-w-md w-full p-6 z-10 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <Tag className="w-5 h-5 text-gold" />
-                <h3 className="text-base font-semibold text-white">
-                  Etiquetas de {tagModalEmployee.name}
-                </h3>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setTagModalEmployee(null)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
-                aria-label="Fechar"
-              >
-                <X className="w-5 h-5" />
+        <Modal
+          isOpen
+          onClose={() => setTagModalEmployee(null)}
+          size="sm"
+          icon={<Tag />}
+          title={`Etiquetas de ${tagModalEmployee.name}`}
+          description="Adicione ou remova etiquetas deste funcionário."
+          footer={
+            <>
+              <span />
+              <Button variant="secondary" size="sm" onClick={() => setTagModalEmployee(null)}>
+                Concluir
               </Button>
-            </div>
-
-            {/* Tags Atuais */}
-            <div className="mt-4">
-              <label className="block text-xs font-bold text-slate-400 mb-2">
-                Etiquetas Atuais:
-              </label>
-              <div className="flex flex-wrap gap-2 min-h-10 p-3 bg-[#011427] rounded-xl border border-slate-800">
+            </>
+          }
+        >
+          <div className="space-y-5">
+            <div>
+              <SectionLabel className="mb-2">Etiquetas atuais</SectionLabel>
+              <div className="flex flex-wrap gap-2 min-h-10 p-3 bg-canvas rounded-[14px]">
                 {tagModalEmployee.tags && tagModalEmployee.tags.length > 0 ? (
                   tagModalEmployee.tags.map((tag) => (
-                    <Badge
-                      key={tag}
-                      size="sm"
-                      className="bg-indigo-950 text-indigo-300 border-indigo-800 font-medium text-xs inline-flex items-center gap-1.5 px-3 py-1 rounded-lg"
-                    >
+                    <Pill key={tag} tone="brand">
                       {tag}
                       <button
                         type="button"
                         onClick={() => handleRemoveTagFromEmployee(tagModalEmployee, tag)}
-                        className="hover:text-rose-400 cursor-pointer"
+                        className="hover:text-white cursor-pointer"
                         title="Remover tag"
                         aria-label={`Remover tag ${tag}`}
                       >
-                        <X className="w-3 h-3 stroke-[3]" />
+                        <X className="w-3 h-3" />
                       </button>
-                    </Badge>
+                    </Pill>
                   ))
                 ) : (
-                  <span className="text-xs text-slate-500 italic">Nenhuma etiqueta atribuída</span>
+                  <span className="text-xs text-fg-subtle">Nenhuma etiqueta atribuída</span>
                 )}
               </div>
             </div>
 
-            {/* Adicionar Nova Tag */}
-            <div className="mt-4">
-              <label className="block text-xs font-bold text-slate-400 mb-1">
-                Adicionar Nova Etiqueta:
-              </label>
+            <div>
+              <SectionLabel className="mb-2">Adicionar nova etiqueta</SectionLabel>
               <div className="flex items-center gap-2">
                 <Input
                   type="text"
@@ -713,31 +748,20 @@ export const RegistrationsView: React.FC = () => {
                       handleAddTagToEmployee(tagModalEmployee);
                     }
                   }}
-                  className="flex-1 py-2 text-sm text-white placeholder-slate-500 font-medium !bg-canvas !border-white/5 focus:!border-brand"
+                  className="flex-1 !bg-canvas !border-line !rounded-[14px] !shadow-none text-sm font-medium"
                 />
                 <Button
                   variant="primary"
                   size="sm"
                   onClick={() => handleAddTagToEmployee(tagModalEmployee)}
-                  className="px-4 py-2.5 text-xs font-semibold shrink-0"
+                  className="shrink-0 !py-2.5"
                 >
                   Adicionar
                 </Button>
               </div>
             </div>
-
-            <div className="mt-6 pt-4 border-t border-white/5 flex justify-end">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setTagModalEmployee(null)}
-                className="px-4 py-2 text-white text-xs font-bold bg-canvas hover:bg-chip"
-              >
-                Concluir
-              </Button>
-            </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

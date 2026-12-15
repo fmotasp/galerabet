@@ -1,9 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Upload, Save, Loader2, Image as ImageIcon } from 'lucide-react';
+import { X, Upload, Loader2, Image as ImageIcon, KeyRound, Link2, ChevronDown } from 'lucide-react';
 import { Access } from '../../types';
 import { useAccesses } from '../../hooks/useAccesses';
 import { uploadAccessCoverToDrive } from '../../lib/googleDrive';
 import { useApp } from '../../context/AppContext';
+
+// Figma · Novo acesso: rótulo 13, campo rounded-xl bg-canvas px-3.5 py-3
+const labelCls = 'block text-[13px] leading-[19px] font-medium text-white mb-2';
+const fieldCls =
+  'w-full !bg-canvas !border !border-transparent focus:!border-brand rounded-xl px-3.5 py-3 text-sm font-medium text-white placeholder:text-fg-subtle transition-colors';
+const Required = () => <span className="text-danger ml-1">*</span>;
 
 interface AccessModalProps {
   isOpen: boolean;
@@ -115,143 +121,181 @@ export const AccessModal: React.FC<AccessModalProps> = ({ isOpen, onClose, acces
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} />
-      
-      <div className="relative w-full max-w-lg bg-surface border border-white/5 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="access-modal-title">
+      <div className="fixed inset-0 bg-black/85 backdrop-blur-xs" onClick={onClose} />
+
+      {/* Casca do modal (igual a ui/Modal): raio 28, cabeçalho com ícone em degradê, rodapé em superfície 2 */}
+      <div className="relative w-full max-w-[640px] bg-surface rounded-modal shadow-[0_24px_64px_rgba(0,0,0,0.5)] flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-white/5">
-          <h2 className="text-xl font-bold text-white">
-            {accessToEdit ? 'Editar Acesso' : 'Novo Acesso'}
-          </h2>
-          <button aria-label="Fechar"
+        <div className="flex items-center gap-3.5 px-6 py-[22px] border-b border-line shrink-0">
+          <div className="w-11 h-11 rounded-[14px] bg-brand-gradient text-white flex items-center justify-center shrink-0">
+            <KeyRound className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 id="access-modal-title" className="text-[15px] leading-[22px] font-semibold text-white">
+              {accessToEdit ? 'Editar acesso' : 'Novo acesso'}
+            </h2>
+            <p className="text-[13px] leading-[19px] font-medium text-fg-muted mt-0.5">Guarde credenciais e links importantes do sistema</p>
+          </div>
+          <button
+            type="button"
+            aria-label="Fechar"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-white hover:bg-chip rounded-lg transition-colors"
+            className="h-9 w-9 shrink-0 inline-flex items-center justify-center rounded-full bg-panel text-white hover:bg-line transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="flex-1 overflow-y-auto p-6">
           <form id="access-form" onSubmit={handleSubmit} className="space-y-5">
             {/* Cover Image */}
-            <div>
-              <label className="block text-sm font-medium text-slate-400 mb-2">Capa do Acesso (Google Drive)</label>
-              <div 
-                className={`relative w-full h-40 border-2 border-dashed rounded-xl overflow-hidden flex items-center justify-center transition-colors ${
-                  coverImageUrl ? 'border-line-hover' : 'border-line-hover hover:border-line-hover bg-field'
-                }`}
-                onClick={() => !isUploading && fileInputRef.current?.click()}
-              >
-                {coverImageUrl ? (
-                  <>
-                    <img src={coverImageUrl} alt="Capa" className="w-full h-full object-cover" />
-                    <div className="absolute inset-0 bg-black/50 opacity-0 hover:opacity-100 flex items-center justify-center transition-opacity cursor-pointer">
-                      <span className="text-white font-medium flex items-center gap-2">
-                        <Upload className="w-4 h-4" /> Trocar Imagem
-                      </span>
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex flex-col items-center gap-2 text-slate-400 cursor-pointer">
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Capa do Acesso (Google Drive)"
+              onClick={() => !isUploading && fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !isUploading) {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              className={`relative w-full rounded-[18px] border border-dashed border-line-strong overflow-hidden transition-colors cursor-pointer ${
+                coverImageUrl ? 'h-40' : 'bg-canvas hover:border-brand'
+              }`}
+            >
+              {coverImageUrl ? (
+                <>
+                  <img src={coverImageUrl} alt="Capa" className="w-full h-full object-cover" />
+                  <div className="absolute inset-0 bg-black/50 opacity-0 hover:opacity-100 flex items-center justify-center transition-opacity">
+                    <span className="text-white text-sm font-semibold flex items-center gap-2">
+                      <Upload className="w-4 h-4" /> Trocar imagem
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex items-center gap-3.5 p-[18px]">
+                  <div className="w-14 h-14 rounded-[14px] bg-panel text-white flex items-center justify-center shrink-0">
                     {isUploading ? (
-                      <>
-                        <Loader2 className="w-8 h-8 animate-spin text-brand" />
-                        <span className="text-sm font-medium">Enviando para o Drive...</span>
-                      </>
+                      <Loader2 className="w-5 h-5 animate-spin text-brand" aria-hidden="true" />
                     ) : (
-                      <>
-                        <ImageIcon className="w-8 h-8 mb-1" />
-                        <span className="text-sm font-medium">Clique para selecionar imagem</span>
-                        <span className="text-xs text-slate-500">JPG, PNG ou GIF</span>
-                      </>
+                      <ImageIcon className="w-5 h-5" aria-hidden="true" />
                     )}
                   </div>
-                )}
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileUpload}
-                  accept="image/*"
-                  className="hidden"
-                  disabled={isUploading}
-                />
-              </div>
+                  <div className="min-w-0">
+                    <p className="text-sm leading-[21px] font-semibold text-white">Capa do Acesso (Google Drive)</p>
+                    <p className="text-xs leading-[17px] text-fg-muted mt-0.5">
+                      {isUploading ? 'Enviando para o Drive...' : 'Clique para selecionar imagem · JPG, PNG ou GIF'}
+                    </p>
+                  </div>
+                </div>
+              )}
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileUpload}
+                accept="image/*"
+                className="hidden"
+                disabled={isUploading}
+              />
             </div>
 
             {/* Title */}
             <div>
-              <label className="block text-sm font-medium text-slate-400 mb-1">Título *</label>
+              <label htmlFor="access-title" className={labelCls}>
+                Título<Required />
+              </label>
               <input
+                id="access-title"
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Ex: galera.bet ou Conta Comercial"
-                className="w-full bg-field border border-[#333] text-white rounded-lg px-4 py-2.5 focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30 transition-all"
+                className={fieldCls}
                 required
               />
             </div>
 
-            {/* Site */}
-            <div>
-              <label className="block text-sm font-medium text-slate-400 mb-1">Site / URL</label>
-              <input
-                type="url"
-                value={siteUrl}
-                onChange={(e) => setSiteUrl(e.target.value)}
-                placeholder="Ex: https://galera.bet"
-                className="w-full bg-field border border-[#333] text-white rounded-lg px-4 py-2.5 focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30 transition-all"
-              />
-            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 gap-y-5">
+              {/* Site */}
+              <div>
+                <label htmlFor="access-site" className={labelCls}>Site / URL</label>
+                <div className="relative">
+                  <Link2 className="w-5 h-5 text-fg-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                  <input
+                    id="access-site"
+                    type="url"
+                    value={siteUrl}
+                    onChange={(e) => setSiteUrl(e.target.value)}
+                    placeholder="Ex: https://galera.bet"
+                    className={`${fieldCls} pl-11`}
+                  />
+                </div>
+              </div>
 
-            {/* Category */}
-            <div>
-              <label className="block text-sm font-medium text-slate-400 mb-1">Categoria</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full bg-field border border-[#333] text-white rounded-lg px-4 py-2.5 focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30 transition-all cursor-pointer"
-              >
-                <option value="">Nenhuma</option>
-                {accessCategories.map(cat => (
-                  <option key={cat} value={cat}>{cat}</option>
-                ))}
-              </select>
-            </div>
+              {/* Category */}
+              <div>
+                <label htmlFor="access-category" className={labelCls}>Categoria</label>
+                <div className="relative">
+                  <select
+                    id="access-category"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className={`${fieldCls} appearance-none pr-10 cursor-pointer`}
+                  >
+                    <option value="">Nenhuma</option>
+                    {accessCategories.map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-5 h-5 text-white absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                </div>
+              </div>
 
-            {/* Login */}
-            <div>
-              <label className="block text-sm font-medium text-slate-400 mb-1">Login *</label>
-              <input
-                type="text"
-                value={login}
-                onChange={(e) => setLogin(e.target.value)}
-                placeholder="Usuário ou E-mail"
-                className="w-full bg-field border border-[#333] text-white rounded-lg px-4 py-2.5 focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30 transition-all"
-              />
-            </div>
+              {/* Login */}
+              <div>
+                <label htmlFor="access-login" className={labelCls}>
+                  Login<Required />
+                </label>
+                <input
+                  id="access-login"
+                  type="text"
+                  value={login}
+                  onChange={(e) => setLogin(e.target.value)}
+                  placeholder="Usuário ou E-mail"
+                  className={fieldCls}
+                />
+              </div>
 
-            {/* Password */}
-            <div>
-              <label className="block text-sm font-medium text-slate-400 mb-1">Senha *</label>
-              <input
-                type="text"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Senha de acesso"
-                className="w-full bg-field border border-[#333] text-white rounded-lg px-4 py-2.5 focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30 transition-all font-mono"
-              />
+              {/* Password */}
+              <div>
+                <label htmlFor="access-password" className={labelCls}>
+                  Senha<Required />
+                </label>
+                <div className="relative">
+                  <input
+                    id="access-password"
+                    type="text"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Senha de acesso"
+                    className={`${fieldCls} pr-11 font-mono`}
+                  />
+                  <KeyRound className="w-5 h-5 text-fg-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                </div>
+              </div>
             </div>
           </form>
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-white/5 flex justify-end gap-3 bg-field">
+        <div className="flex items-center justify-end gap-3 px-6 py-4 bg-panel shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-slate-300 hover:text-white font-medium transition-colors"
+            className="px-5 py-3 rounded-[14px] text-sm font-semibold text-white hover:bg-surface transition-colors cursor-pointer"
           >
             Cancelar
           </button>
@@ -259,14 +303,10 @@ export const AccessModal: React.FC<AccessModalProps> = ({ isOpen, onClose, acces
             type="submit"
             form="access-form"
             disabled={isSubmitting || isUploading}
-            className="flex items-center gap-2 bg-brand hover:bg-brand-alt text-white px-6 py-2 rounded-lg font-medium transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-[14px] bg-brand-gradient text-white text-sm font-semibold hover:brightness-110 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isSubmitting ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Save className="w-4 h-4" />
-            )}
-            {accessToEdit ? 'Salvar' : 'Criar Acesso'}
+            {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+            {accessToEdit ? 'Salvar alterações' : 'Salvar acesso'}
           </button>
         </div>
       </div>

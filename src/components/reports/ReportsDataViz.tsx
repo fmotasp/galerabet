@@ -1,147 +1,147 @@
-import React, { useMemo } from 'react';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend } from 'recharts';
-import { Activity, Briefcase } from 'lucide-react';
-import { isTaskCompleted } from "../../lib/taskDateUtils";
-import { Task } from '../../types';
+// Gráfico "Entregas por semana" do Figma (RSP · Relatórios): barras largas e arredondadas,
+// a de maior entrega em degradê com o número numa bolha. Semana = seg a dom desta semana,
+// Mês = semanas deste mês, Ano = meses deste ano. Respeita os filtros de cliente e criativo.
+import React, { useMemo, useState } from 'react';
+import type { Task } from '../../types';
+import { taskWeight } from '../../lib/taskUtils';
+import { Segmented } from '../ui';
+import { getDeliveryDate, isTaskDelivered, plural, type ReportPeriod } from './reportMetrics';
+import { ReportSection } from './ReportsUI';
 
-const isTaskDoneOrInReview = (t: Task): boolean => {
-  const s = (t.status || '').toLowerCase().trim();
-  return (
-    isTaskCompleted(t) ||
-    s === 'in_review' ||
-    s === 'postar' ||
-    s === 'revisar' ||
-    s === 'agendado' ||
-    s === 'aguardando_aprovacao'
-  );
+type Range = 'week' | 'month' | 'year';
+
+interface Bucket {
+  label: string;
+  fullLabel: string;
+  start: Date;
+  end: Date;
+  value: number;
+}
+
+const WEEKDAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const ddmm = (d: Date) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+
+const buildBuckets = (range: Range, now: Date): Bucket[] => {
+  const today = startOfDay(now);
+  if (range === 'week') {
+    const monday = addDays(today, -((today.getDay() + 6) % 7));
+    return WEEKDAYS.map((label, i) => {
+      const start = addDays(monday, i);
+      return {
+        label,
+        fullLabel: start.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }),
+        start,
+        end: addDays(start, 1),
+        value: 0,
+      };
+    });
+  }
+  if (range === 'month') {
+    const first = new Date(today.getFullYear(), today.getMonth(), 1);
+    const next = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+    const buckets: Bucket[] = [];
+    for (let start = first, i = 1; start < next; start = addDays(start, 7), i++) {
+      const end = addDays(start, 7) < next ? addDays(start, 7) : next;
+      buckets.push({ label: `Sem ${i}`, fullLabel: `${ddmm(start)} a ${ddmm(addDays(end, -1))}`, start, end, value: 0 });
+    }
+    return buckets;
+  }
+  return MONTHS.map((label, m) => {
+    const start = new Date(today.getFullYear(), m, 1);
+    return {
+      label,
+      fullLabel: start.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }),
+      start,
+      end: new Date(today.getFullYear(), m + 1, 1),
+      value: 0,
+    };
+  });
+};
+
+const RANGE_TITLE: Record<Range, string> = {
+  week: 'Entregas por semana',
+  month: 'Entregas no mês',
+  year: 'Entregas no ano',
 };
 
 export const ReportsDataViz: React.FC<{
   tasks: Task[];
-  clientDistribution: any[];
-}> = ({ tasks, clientDistribution }) => {
-  
-  // Daily Productivity (Last 14 days)
-  const dailyData = useMemo(() => {
-    const data = [];
-    const today = new Date();
-    
-    for (let i = 13; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0]; // YYYY-MM-DD
-      const displayDate = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-      
-      const completedThatDay = tasks.filter(t => {
-        if (!isTaskDoneOrInReview(t)) return false;
-        // Use deliveredAt or updatedAt
-        const timestamp = t.deliveredAt || t.updatedAt || t.createdAt;
-        if (!timestamp) return false;
-        return timestamp.startsWith(dateStr);
-      }).length;
+  /** Mantido por compatibilidade; o gráfico usa a própria escala (Semana, Mês, Ano). */
+  period?: ReportPeriod;
+  className?: string;
+}> = ({ tasks, className }) => {
+  const [range, setRange] = useState<Range>('week');
 
-      const createdThatDay = tasks.filter(t => {
-        const timestamp = t.createdAt;
-        if (!timestamp) return false;
-        return timestamp.startsWith(dateStr);
-      }).length;
+  const buckets = useMemo(() => {
+    const list = buildBuckets(range, new Date());
+    tasks.forEach((t) => {
+      if (!isTaskDelivered(t)) return;
+      const d = getDeliveryDate(t);
+      if (!d) return;
+      const b = list.find((x) => d >= x.start && d < x.end);
+      if (b) b.value += taskWeight(t);
+    });
+    return list;
+  }, [tasks, range]);
 
-      data.push({
-        date: displayDate,
-        Entregues: completedThatDay,
-        Criadas: createdThatDay
-      });
-    }
-    return data;
-  }, [tasks]);
-
-  // Top 5 Clients by Volume
-  const topClientsData = useMemo(() => {
-    return [...clientDistribution]
-      .filter(c => c.total > 0)
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 5)
-      .map(c => ({
-        name: c.name,
-        Entregues: c.completed,
-        Pendentes: c.pending,
-        color: c.color || '#E4007E'
-      }));
-  }, [clientDistribution]);
-
-  const CustomTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-raised border border-line p-3 rounded-xl shadow-xl">
-          <p className="text-white font-bold mb-2">{label}</p>
-          {payload.map((entry: any, index: number) => (
-            <div key={index} className="flex items-center gap-2 text-sm">
-              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.color }} />
-              <span className="text-slate-400">{entry.name}:</span>
-              <span className="text-white font-semibold">{entry.value}</span>
-            </div>
-          ))}
-        </div>
-      );
-    }
-    return null;
-  };
+  const max = Math.max(0, ...buckets.map((b) => b.value));
+  const peakIndex = max > 0 ? buckets.reduce((best, b, i) => (b.value >= buckets[best].value ? i : best), 0) : -1;
+  const total = buckets.reduce((sum, b) => sum + b.value, 0);
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
-      
-      {/* Area Chart: Ritmo de Entregas */}
-      <div className="p-6 bg-surface border border-line rounded-2xl flex flex-col shadow-xs h-[380px]">
-        <div className="flex items-center gap-2 mb-6">
-          <Activity className="w-4 h-4 text-brand" />
-          <h2 className="text-base font-semibold text-white tracking-tight">Ritmo de Entregas (14 dias)</h2>
-        </div>
-        <div className="flex-1 w-full h-full min-h-0">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={dailyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-              <defs>
-                <linearGradient id="colorEntregues" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10B981" stopOpacity={0.3}/>
-                  <stop offset="95%" stopColor="#10B981" stopOpacity={0}/>
-                </linearGradient>
-                <linearGradient id="colorCriadas" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#E4007E" stopOpacity={0.3}/>
-                  <stop offset="95%" stopColor="#E4007E" stopOpacity={0}/>
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#262626" vertical={false} />
-              <XAxis dataKey="date" stroke="#525252" fontSize={11} tickLine={false} axisLine={false} dy={10} />
-              <YAxis stroke="#525252" fontSize={11} tickLine={false} axisLine={false} />
-              <Tooltip content={<CustomTooltip />} />
-              <Legend iconType="circle" wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-              <Area type="monotone" dataKey="Criadas" stroke="#E4007E" strokeWidth={2} fillOpacity={1} fill="url(#colorCriadas)" />
-              <Area type="monotone" dataKey="Entregues" stroke="#10B981" strokeWidth={2} fillOpacity={1} fill="url(#colorEntregues)" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
+    <ReportSection
+      className={className}
+      title={RANGE_TITLE[range]}
+      description="Demandas concluídas"
+      aside={
+        <Segmented<Range>
+          size="sm"
+          ariaLabel="Escala do gráfico de entregas"
+          value={range}
+          onChange={setRange}
+          className="!bg-canvas [&_button]:!px-3.5 [&_button]:!py-1.5 [&_button]:!text-[13px] [&_[aria-selected=true]]:!bg-surface [&_[aria-selected=true]]:!text-white"
+          options={[
+            { value: 'week', label: 'Semana' },
+            { value: 'month', label: 'Mês' },
+            { value: 'year', label: 'Ano' },
+          ]}
+        />
+      }
+    >
+      <div
+        className="flex items-end gap-2 sm:gap-3.5 h-[232px] pt-7"
+        role="img"
+        aria-label={`${RANGE_TITLE[range]}: ${plural(total, 'demanda entregue', 'demandas entregues')}.`}
+      >
+        {buckets.map((b, i) => {
+          const isPeak = i === peakIndex;
+          const height = max > 0 ? Math.max(12, Math.round((b.value / max) * 100)) : 12;
+          return (
+            <div key={b.label} className="flex-1 min-w-0 h-full flex flex-col items-center justify-end gap-2.5">
+              <div className="relative w-full flex-1 flex items-end">
+                <div
+                  title={`${b.fullLabel}: ${plural(b.value, 'demanda entregue', 'demandas entregues')}`}
+                  className={`relative w-full transition-[height] duration-300 ${range === 'year' ? 'rounded-[12px]' : 'rounded-[18px]'} ${
+                    isPeak ? 'bg-brand-gradient' : 'bg-panel'
+                  }`}
+                  style={{ height: `${height}%` }}
+                >
+                  {isPeak && (
+                    <span className="absolute left-1/2 -translate-x-1/2 -top-8 min-w-[22px] h-[22px] px-1.5 rounded-full bg-ink text-on-ink text-[11px] font-semibold tabular-nums flex items-center justify-center">
+                      {b.value}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <span className="text-[13px] leading-[19px] text-fg-muted whitespace-nowrap">{b.label}</span>
+            </div>
+          );
+        })}
       </div>
-
-      {/* Bar Chart: Volume por Cliente */}
-      <div className="p-6 bg-surface border border-line rounded-2xl flex flex-col shadow-xs h-[380px]">
-        <div className="flex items-center gap-2 mb-6">
-          <Briefcase className="w-4 h-4 text-sky-400" />
-          <h2 className="text-base font-semibold text-white tracking-tight">Top 5 Clientes (Volume)</h2>
-        </div>
-        <div className="flex-1 w-full h-full min-h-0">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={topClientsData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#262626" vertical={false} />
-              <XAxis dataKey="name" stroke="#525252" fontSize={11} tickLine={false} axisLine={false} dy={10} tickFormatter={(val) => val.split(' ')[0]} />
-              <YAxis stroke="#525252" fontSize={11} tickLine={false} axisLine={false} />
-              <Tooltip content={<CustomTooltip />} cursor={{ fill: '#1C1C1C' }} />
-              <Legend iconType="circle" wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-              <Bar dataKey="Entregues" stackId="a" fill="#10B981" radius={[0, 0, 4, 4]} />
-              <Bar dataKey="Pendentes" stackId="a" fill="#E4007E" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-    </div>
+    </ReportSection>
   );
 };

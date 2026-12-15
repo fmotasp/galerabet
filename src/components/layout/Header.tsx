@@ -17,13 +17,43 @@ import {
   X,
   CheckCheck,
   Check,
+  Sun,
+  Moon,
+  Trash2,
+  Settings,
+  ShieldAlert,
 } from 'lucide-react';
+import { getNavItems } from './Sidebar';
+import { AvatarCropDialog, validateAvatarFile } from '../common/AvatarCropDialog';
+import { useThemeStore } from '../../lib/theme';
 import { uploadEmployeeAvatarToDrive } from '../../lib/googleDrive';
 import { useApp } from '../../context/AppContext';
 import { useNotifications } from '../../context/NotificationsContext';
 import { getNotificationParts, AppNotification } from '../../lib/notificationsService';
 import { supabase } from '../../lib/supabase';
 import { useDropdownA11y } from '../../hooks/useDropdownA11y';
+
+// Avatar da notificação: foto quando houver; se faltar ou não carregar, as iniciais
+const NotificationActorAvatar: React.FC<{ photo?: string; name: string; initials?: string }> = ({ photo, name, initials }) => {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [photo]);
+  if (photo && !broken) {
+    return (
+      <img
+        src={photo}
+        alt={name}
+        referrerPolicy="no-referrer"
+        onError={() => setBroken(true)}
+        className="w-7 h-7 rounded-full object-cover"
+      />
+    );
+  }
+  return (
+    <div className="w-7 h-7 rounded-full bg-brand-gradient flex items-center justify-center text-white font-bold text-[11px]">
+      {initials || (name || '').slice(0, 2).toUpperCase()}
+    </div>
+  );
+};
 
 export const Header: React.FC = () => {
   const {
@@ -40,42 +70,85 @@ export const Header: React.FC = () => {
     employees,
     setCurrentUser,
     openTaskById,
+    activeTab,
   } = useApp();
 
-  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  
-  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !currentUser?.id) return;
+  const canManage = isManagerOrAdmin(currentUser);
+  const navItems = getNavItems(canManage);
 
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [avatarToCrop, setAvatarToCrop] = useState<File | null>(null);
+  const [isAvatarDragOver, setIsAvatarDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const theme = useThemeStore((s) => s.theme);
+  const toggleTheme = useThemeStore((s) => s.toggleTheme);
+
+  const findMyEmployee = () =>
+    currentUser
+      ? employees.find(
+          (e) =>
+            e.auth_user_id === currentUser.id ||
+            e.id === currentUser.id ||
+            (currentUser.employeeId && e.id === currentUser.employeeId) ||
+            e.name.toLowerCase().trim() === currentUser.name.toLowerCase().trim()
+        )
+      : undefined;
+
+  // Foto de quem gerou a notificação: a salva na notificação ou a do cadastro da equipe (pelo nome)
+  const getActorPhoto = (notif: AppNotification): string | undefined => {
+    if (notif.actor_avatar_url) return notif.actor_avatar_url;
+    const actor = (notif.actor_name || '').toLowerCase().trim();
+    if (!actor) return undefined;
+    return employees.find((e) => e.name.toLowerCase().trim() === actor)?.avatarUrl || undefined;
+  };
+
+  const saveAvatarUrl = (url: string) => {
+    if (!currentUser) return;
+    const matchingEmp = findMyEmployee();
+    // '' (e não undefined) para a remoção ser gravada no banco
+    updateEmployee(matchingEmp ? matchingEmp.id : currentUser.id, { avatarUrl: url });
+    setCurrentUser({ ...currentUser, avatarUrl: url || undefined });
+  };
+
+  // Foto escolhida (clique, arrastar ou colar): confere e abre o recorte
+  const pickAvatarFile = (file: File | undefined | null) => {
+    if (!file) return;
+    const error = validateAvatarFile(file);
+    if (error) {
+      addToast('Foto não aceita', error, 'warning');
+      return;
+    }
+    setAvatarToCrop(file);
+  };
+
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    pickAvatarFile(e.target.files?.[0]);
+    e.target.value = '';
+  };
+
+  const handleAvatarCropped = async (file: File) => {
+    if (!currentUser?.id) return;
     setIsUploadingAvatar(true);
     try {
       const result = await uploadEmployeeAvatarToDrive(file, currentUser.name);
       if (result && result.url) {
-        const newAvatarUrl = result.url;
-        const matchingEmp = employees.find(e => 
-          e.auth_user_id === currentUser.id || 
-          e.id === currentUser.id || 
-          (currentUser.employeeId && e.id === currentUser.employeeId) ||
-          e.name.toLowerCase().trim() === currentUser.name.toLowerCase().trim()
-        );
-        
-        if (matchingEmp) {
-          updateEmployee(matchingEmp.id, { avatarUrl: newAvatarUrl });
-        } else {
-          updateEmployee(currentUser.id, { avatarUrl: newAvatarUrl });
-        }
-        
-        setCurrentUser({ ...currentUser, avatarUrl: newAvatarUrl });
-        addToast('Foto Atualizada! 📸', 'Sua foto de perfil foi alterada com sucesso.', 'success');
+        saveAvatarUrl(result.url);
+        setAvatarToCrop(null);
+        addToast('Foto atualizada', 'Sua nova foto já aparece para toda a equipe.', 'success');
+      } else {
+        addToast('Não foi possível enviar a foto', 'Confira se o Google Drive está conectado e tente de novo.', 'error');
       }
     } catch (err) {
       console.error(err);
-      addToast('Erro ao atualizar foto', 'Não foi possível fazer o upload da imagem no Drive.', 'error');
+      addToast('Não foi possível enviar a foto', 'Houve uma falha no envio para o Google Drive.', 'error');
     } finally {
       setIsUploadingAvatar(false);
     }
+  };
+
+  const handleRemoveAvatar = () => {
+    if (!currentUser?.avatarUrl) return;
+    saveAvatarUrl('');
   };
 
   const { notifications, unreadCount, markRead, markAllRead } = useNotifications();
@@ -116,47 +189,98 @@ export const Header: React.FC = () => {
   }, []);
 
   return (
-    <header className="h-14 px-4 sm:px-8 border-b border-line bg-surface/90 backdrop-blur-md sticky top-0 z-50 flex items-center justify-between">
-      {/* Left section: Mobile Logo (since Sidebar is now bottom nav) */}
-      <div className="flex items-center gap-3">
-        <div 
-          className="lg:hidden w-8 h-8 rounded-xl bg-transparent flex items-center justify-center overflow-hidden cursor-pointer"
-          onClick={() => setActiveTab('dashboard')}
-        >
-          <img
-            src="/sidebar-icon.png"
-            alt="Logo"
-            className="w-full h-full object-contain"
-          />
-        </div>
-      </div>
+    <header className="h-16 lg:h-[72px] px-4 sm:px-8 bg-canvas sticky top-0 z-50 flex items-center justify-between gap-4">
+      {/* Marca: símbolo + nome */}
+      <button
+        type="button"
+        onClick={() => setActiveTab('dashboard')}
+        className="flex items-center gap-2 shrink-0 rounded-full"
+        aria-label="Ir para o painel"
+      >
+        <img src="/sidebar-icon.png" alt="" className="h-8 w-auto object-contain" />
+        <span className="hidden sm:inline text-[19px] font-bold tracking-[-0.03em] text-white">RioSãoPaulo</span>
+      </button>
 
-      {/* Right section: Search, Notifications, User profile */}
-      <div className="flex items-center gap-2 sm:gap-4">
+      {/* Navegação principal em pílulas (desktop). No celular ela fica na barra de baixo. */}
+      <nav
+        aria-label="Navegação principal"
+        className="hidden lg:flex items-center gap-0.5 p-1 rounded-full bg-surface min-w-0 overflow-x-auto no-scrollbar"
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              id={`nav-item-${item.id}`}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={item.label}
+              title={item.label}
+              className={`h-9 px-3 xl:px-4 rounded-full flex items-center gap-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 ${
+                isActive ? 'bg-ink text-on-ink' : 'text-fg-muted hover:text-white hover:bg-field'
+              }`}
+            >
+              <Icon className="w-4 h-4 xl:hidden" />
+              <span className="hidden xl:inline">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Ações: busca, tema, configurações, notificações, perfil */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {/* Quick Search Button */}
         <button
           id="btn-open-search"
           onClick={() => setIsSearchModalOpen(true)}
-          className="p-2 rounded-xl text-fg-muted hover:text-white hover:bg-line transition-colors duration-150 flex items-center gap-2"
-          title="Buscar tarefas..."
+          className="w-10 h-10 rounded-full bg-surface text-fg-muted hover:text-white hover:bg-field transition-colors duration-150 flex items-center justify-center"
+          title="Buscar tarefas (⌘K)"
+          aria-label="Buscar tarefas"
         >
-          <Search className="w-5 h-5" />
-          <span className="hidden md:inline-block text-xs text-fg-subtle bg-raised px-1.5 py-0.5 rounded border border-white/5">
-            ⌘K
-          </span>
+          <Search className="w-[18px] h-[18px]" />
         </button>
+
+        {/* Tema claro / escuro */}
+        <button
+          type="button"
+          id="btn-toggle-theme"
+          onClick={toggleTheme}
+          className="w-10 h-10 rounded-full bg-surface text-fg-muted hover:text-white hover:bg-field transition-colors duration-150 flex items-center justify-center"
+          aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}
+          title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
+        >
+          {theme === 'dark' ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+        </button>
+
+        {canManage && (
+          <button
+            type="button"
+            id="nav-item-settings"
+            onClick={() => setActiveTab('settings')}
+            aria-current={activeTab === 'settings' ? 'page' : undefined}
+            className={`hidden lg:flex w-10 h-10 rounded-full items-center justify-center transition-colors duration-150 ${
+              activeTab === 'settings' ? 'bg-ink text-on-ink' : 'bg-surface text-fg-muted hover:text-white hover:bg-field'
+            }`}
+            aria-label="Configurações"
+            title="Configurações"
+          >
+            <Settings className="w-[18px] h-[18px]" />
+          </button>
+        )}
 
         {/* Notifications Popover */}
         <div className="relative" ref={notifRef}>
           <button aria-haspopup="true" aria-expanded={isNotifOpen}
             id="btn-notifications"
             onClick={() => { setIsNotifOpen(!isNotifOpen); }}
-            className="p-2 rounded-xl text-fg-muted hover:text-white hover:bg-line transition-colors duration-150 relative"
+            className="w-10 h-10 rounded-full bg-surface text-fg-muted hover:text-white hover:bg-field transition-colors duration-150 relative flex items-center justify-center"
             aria-label="Notificações"
           >
-            <Bell className="w-5 h-5" />
+            <Bell className="w-[18px] h-[18px]" />
             {unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center text-[11px] font-bold text-white bg-gradient-to-r from-brand to-brand-alt rounded-full ring-2 ring-canvas px-1">
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] flex items-center justify-center text-[11px] font-bold text-white bg-brand-gradient rounded-full ring-2 ring-canvas px-1">
                 {unreadCount > 99 ? '99+' : unreadCount}
               </span>
             )}
@@ -165,7 +289,7 @@ export const Header: React.FC = () => {
           {isNotifOpen && (
             <div data-menu
               id="notifications-popover"
-              className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-[24rem] bg-raised rounded-2xl shadow-2xl shadow-black/50 border border-white/5 p-4 z-50 animate-in fade-in zoom-in-95 duration-150"
+              className="fixed left-4 right-4 top-16 sm:absolute sm:left-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[24rem] bg-raised rounded-2xl shadow-2xl shadow-black/50 border border-white/5 p-4 z-50 animate-in fade-in zoom-in-95 duration-150"
             >
               <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/5 mb-3">
                 <div className="flex items-center gap-2 min-w-0">
@@ -248,17 +372,11 @@ export const Header: React.FC = () => {
                       >
                         {/* Avatar / Initials */}
                         <div className="shrink-0 mt-0.5">
-                          {notif.actor_avatar_url ? (
-                            <img
-                              src={notif.actor_avatar_url}
-                              alt={notif.actor_name}
-                              className="w-7 h-7 rounded-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-7 h-7 rounded-full bg-brand flex items-center justify-center text-white font-bold text-[11px]">
-                              {notif.actor_initials || notif.actor_name.slice(0, 2).toUpperCase()}
-                            </div>
-                          )}
+                          <NotificationActorAvatar
+                            photo={getActorPhoto(notif)}
+                            name={notif.actor_name}
+                            initials={notif.actor_initials}
+                          />
                         </div>
 
                         <div className="flex-1 min-w-0">
@@ -287,7 +405,7 @@ export const Header: React.FC = () => {
                       {!notif.is_read && (
                         <button
                           onClick={() => markRead(notif.id)}
-                          className="shrink-0 self-center mr-2 flex items-center gap-1 px-2 py-1 rounded-lg border border-brand/30 bg-brand/10 text-brand text-[11px] font-bold hover:bg-brand hover:text-white transition-colors duration-150"
+                          className="shrink-0 self-center mr-2 flex items-center gap-1 px-2 py-1 rounded-lg border border-brand/30 bg-brand/10 text-brand text-[11px] font-bold hover:bg-brand-gradient hover:text-white transition-colors duration-150"
                           aria-label={`Marcar como lida: ${notif.actor_name}`}
                           title="Marcar como lida"
                         >
@@ -320,21 +438,21 @@ export const Header: React.FC = () => {
           <button aria-haspopup="true" aria-expanded={isProfileOpen}
             id="btn-user-profile"
             onClick={() => setIsProfileOpen(!isProfileOpen)}
-            className="flex items-center gap-2 p-1 pl-1.5 pr-2 rounded-full hover:bg-line transition-colors duration-150"
+            className="flex items-center gap-2 p-1 pr-2 rounded-full bg-surface hover:bg-field transition-colors duration-150"
           >
             <div className="relative">
               {currentUser?.avatarUrl ? (
                 <img
                   src={currentUser.avatarUrl}
                   alt={currentUser.name}
-                  className="w-8 h-8 rounded-full object-cover ring-2 ring-brand/50 shadow-xs"
+                  className="w-8 h-8 rounded-full object-cover"
                 />
               ) : (
-                <div className="w-8 h-8 rounded-full bg-brand text-white font-bold text-xs flex items-center justify-center shadow-xs">
+                <div className="w-8 h-8 rounded-full bg-brand-gradient text-white font-bold text-xs flex items-center justify-center">
                   {currentUser?.initials || 'AD'}
                 </div>
               )}
-              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-[#10B981] rounded-full ring-2 ring-canvas" />
+              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-positive rounded-full ring-2 ring-surface" />
             </div>
             <span className="text-xs font-bold text-slate-200 hidden sm:inline truncate max-w-[120px]">
               {currentUser?.name || 'Administrador'}
@@ -348,10 +466,24 @@ export const Header: React.FC = () => {
               className="absolute right-0 mt-2 w-64 bg-raised rounded-2xl shadow-2xl border border-white/5 p-3 z-50 animate-in fade-in zoom-in-95 duration-150 text-white"
             >
               <div className="flex items-center gap-3 p-2 border-b border-white/5 pb-3 mb-2">
-                <div 
-                  className="relative group cursor-pointer"
+                <button
+                  type="button"
+                  className={`relative group shrink-0 rounded-full ${isAvatarDragOver ? 'ring-2 ring-brand ring-offset-2 ring-offset-raised' : ''}`}
                   onClick={() => fileInputRef.current?.click()}
-                  title="Alterar foto de perfil"
+                  onDragOver={(e) => {
+                    if (!e.dataTransfer.types.includes('Files')) return;
+                    e.preventDefault();
+                    setIsAvatarDragOver(true);
+                  }}
+                  onDragLeave={() => setIsAvatarDragOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsAvatarDragOver(false);
+                    pickAvatarFile(e.dataTransfer.files?.[0]);
+                  }}
+                  disabled={isUploadingAvatar}
+                  aria-label="Alterar foto de perfil"
+                  title="Clique ou arraste uma foto aqui"
                 >
                   <input
                     type="file"
@@ -365,22 +497,24 @@ export const Header: React.FC = () => {
                       <Loader2 className="w-4 h-4 text-white animate-spin" />
                     </div>
                   )}
-                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 rounded-full opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
                     <Camera className="w-4 h-4 text-white" />
                   </div>
-                  
                   {currentUser?.avatarUrl ? (
                     <img
                       src={currentUser.avatarUrl}
-                      alt={currentUser.name}
+                      alt=""
                       className="w-12 h-12 rounded-full object-cover shrink-0 ring-2 ring-brand/50"
                     />
                   ) : (
-                    <div className="w-12 h-12 rounded-full bg-brand text-white font-bold text-sm flex items-center justify-center shrink-0">
+                    <div className="w-12 h-12 rounded-full bg-brand-gradient text-white font-bold text-sm flex items-center justify-center shrink-0">
                       {currentUser?.initials || 'AD'}
                     </div>
                   )}
-                </div>
+                  <span className="absolute -bottom-0.5 -right-0.5 z-20 w-5 h-5 rounded-full bg-brand-gradient text-white flex items-center justify-center ring-2 ring-raised">
+                    <Camera className="w-3 h-3" />
+                  </span>
+                </button>
                 <div className="min-w-0 flex-1">
                   <h4 className="font-bold text-sm text-white truncate">
                     {currentUser?.name || 'Administrador'}
@@ -403,6 +537,29 @@ export const Header: React.FC = () => {
               </div>
 
               <div className="space-y-1 text-xs">
+                <div className="flex gap-1 pb-1">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploadingAvatar}
+                    className="flex-1 px-3 py-2 rounded-lg hover:bg-line text-slate-300 hover:text-white font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
+                  >
+                    <Camera className="w-4 h-4 text-brand" />
+                    {currentUser?.avatarUrl ? 'Trocar foto' : 'Adicionar foto'}
+                  </button>
+                  {currentUser?.avatarUrl && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveAvatar}
+                      disabled={isUploadingAvatar}
+                      className="px-3 py-2 rounded-lg hover:bg-rose-950/40 text-slate-400 hover:text-rose-400 font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                      title="Remover foto"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      Remover
+                    </button>
+                  )}
+                </div>
                 <button
                   onClick={() => {
                     setIsProfileOpen(false);
@@ -425,6 +582,18 @@ export const Header: React.FC = () => {
                     Gerenciar Cadastros
                   </button>
                 )}
+                {canManage && (
+                  <button
+                    onClick={() => {
+                      setIsProfileOpen(false);
+                      setActiveTab('logs');
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-line text-slate-300 hover:text-white font-semibold flex items-center gap-2 transition-colors"
+                  >
+                    <ShieldAlert className="w-4 h-4 text-brand" />
+                    Logs do sistema
+                  </button>
+                )}
 
                 <div className="pt-2 border-t border-white/5 mt-1">
                   <button
@@ -443,6 +612,13 @@ export const Header: React.FC = () => {
           )}
         </div>
       </div>
+
+      <AvatarCropDialog
+        file={avatarToCrop}
+        isSaving={isUploadingAvatar}
+        onCancel={() => setAvatarToCrop(null)}
+        onConfirm={handleAvatarCropped}
+      />
     </header>
   );
 };

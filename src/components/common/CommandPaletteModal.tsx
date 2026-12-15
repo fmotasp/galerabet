@@ -1,17 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  Search,
-  CheckCircle2,
-  AlertCircle,
-  Plus,
-  Filter,
-  X,
-  Command,
-  ArrowRight,
-} from 'lucide-react';
+import { Search, AlertCircle, Plus, Filter, X, ArrowUpRight, SquareKanban } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Task } from '../../types';
-import { Button, Badge } from '../ui';
 
 export const CommandPaletteModal: React.FC = () => {
   const {
@@ -61,7 +51,7 @@ export const CommandPaletteModal: React.FC = () => {
       title: 'Criar Nova Tarefa',
       subtitle: 'Adicionar tarefa ao quadro',
       icon: Plus,
-      color: 'bg-brand text-white',
+      color: 'text-white',
       onSelect: () => {
         setIsSearchModalOpen(false);
         setActiveTab('tasks');
@@ -74,7 +64,7 @@ export const CommandPaletteModal: React.FC = () => {
       title: 'Ver Minhas Tarefas',
       subtitle: 'Filtrar cartões atribuídos a você',
       icon: Filter,
-      color: 'bg-raised text-brand border border-line',
+      color: 'text-brand',
       onSelect: () => {
         setIsSearchModalOpen(false);
         setActiveTab('tasks');
@@ -86,7 +76,7 @@ export const CommandPaletteModal: React.FC = () => {
       title: 'Ver Tarefas com Alerta',
       subtitle: 'Prazos a vencer em menos de 2 dias ou atrasados',
       icon: AlertCircle,
-      color: 'bg-rose-500/20 text-rose-400 border border-rose-500/30',
+      color: 'text-danger',
       onSelect: () => {
         setIsSearchModalOpen(false);
         setActiveTab('tasks');
@@ -145,66 +135,75 @@ export const CommandPaletteModal: React.FC = () => {
     }
   };
 
+  const groupLabelCls = 'px-3 pt-3 pb-2 text-[11px] leading-4 font-semibold uppercase tracking-[0.06em] text-fg-muted';
+  const keyCls = 'text-[11px] leading-4 font-semibold text-fg-muted bg-panel border border-line rounded-md px-1.5 py-0.5';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Paleta de Comandos e Busca Rápida"
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-start justify-center pt-16 sm:pt-24 px-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-32 px-4 animate-in fade-in duration-150"
       onClick={() => setIsSearchModalOpen(false)}
     >
+      <div className="fixed inset-0 bg-black/85 backdrop-blur-xs" aria-hidden="true" />
+      {/* Figma · Busca rápida: 680 de largura, raio 28, perto do topo */}
       <div
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDownModal}
-        className="w-full max-w-2xl bg-surface rounded-3xl shadow-2xl border border-white/5 overflow-hidden flex flex-col max-h-[80vh] animate-in zoom-in-95 duration-150"
+        className="relative w-full max-w-[680px] bg-surface rounded-modal shadow-[0_24px_64px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col max-h-[80vh] animate-in zoom-in-95 duration-150"
       >
         {/* Search Input Bar */}
-        <div className="relative flex items-center px-4 border-b border-white/5 bg-canvas">
-          <Search className="w-5 h-5 text-brand shrink-0 mr-3" />
+        <div className="flex items-center gap-3 px-5 py-[18px] border-b border-line shrink-0">
+          <Search className="w-5 h-5 text-brand shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
+            aria-label="Buscar tarefas ou ações"
             placeholder="Buscar tarefas ou ações (Cmd + K)..."
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            className="w-full py-4 text-sm sm:text-base font-bold bg-transparent border-none text-white placeholder:text-slate-400 focus:outline-none"
+            className="flex-1 min-w-0 py-0.5 !bg-transparent !border-0 !rounded-none focus:!shadow-none text-[15px] leading-[22px] font-semibold text-white placeholder:font-medium focus:outline-none"
           />
           {query && (
-            <Button
-              variant="ghost"
-              size="icon"
+            <button
+              type="button"
               onClick={() => setQuery('')}
-              className="text-slate-400 hover:text-white p-1 rounded-lg"
+              className="w-7 h-7 shrink-0 inline-flex items-center justify-center rounded-full text-fg-muted hover:text-white hover:bg-panel transition-colors cursor-pointer"
               aria-label="Limpar busca"
               title="Limpar busca"
             >
               <X className="w-4 h-4" />
-            </Button>
+            </button>
           )}
-          <span className="hidden sm:flex items-center gap-1 text-xs font-semibold text-slate-300 bg-canvas px-2.5 py-1 rounded-xl border border-white/5 shadow-sm ml-2">
-            <Command className="w-3.5 h-3.5 text-brand" /> K
-          </span>
+          <button
+            type="button"
+            onClick={() => setIsSearchModalOpen(false)}
+            aria-label="Fechar busca"
+            title="Fechar (Esc)"
+            className={`${keyCls} shrink-0 cursor-pointer hover:text-white`}
+          >
+            ESC
+          </button>
         </div>
 
         {/* Results Body */}
-        <div className="overflow-y-auto p-3 space-y-4">
+        <div className="overflow-y-auto px-2.5 pb-2.5">
           {allResults.length === 0 ? (
-            <div className="py-12 text-center text-slate-400 space-y-2">
-              <Search className="w-8 h-8 mx-auto text-slate-500 stroke-1" />
-              <p className="text-sm font-bold text-white">Nenhum resultado encontrado</p>
-              <p className="text-xs text-slate-400">Tente buscar por título da tarefa, membro ou cliente.</p>
+            <div className="py-12 text-center space-y-2">
+              <Search className="w-8 h-8 mx-auto text-fg-subtle stroke-1" aria-hidden="true" />
+              <p className="text-sm font-semibold text-white">Nenhum resultado encontrado</p>
+              <p className="text-xs text-fg-muted">Tente buscar por título da tarefa, membro ou cliente.</p>
             </div>
           ) : (
             <>
               {/* Quick Actions */}
               {quickActions.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="text-xs font-medium text-slate-400 tracking-wide px-3 py-1">
-                    Ações Rápidas
-                  </div>
+                <div>
+                  <div className={groupLabelCls}>Ações</div>
                   {quickActions.map((action) => {
                     const globalIdx = allResults.findIndex((r) => r.item === action);
                     const isSelected = globalIdx === selectedIndex;
@@ -214,40 +213,22 @@ export const CommandPaletteModal: React.FC = () => {
                         key={action.id}
                         onClick={() => handleSelect({ type: 'action', item: action })}
                         onMouseEnter={() => setSelectedIndex(globalIdx)}
-                        className={`flex items-center justify-between p-3 rounded-2xl cursor-pointer transition-all ${
-                          isSelected
-                            ? 'bg-gradient-to-r from-brand to-brand-alt text-white shadow-lg shadow-brand/25 font-semibold'
-                            : 'bg-canvas/70 hover:bg-canvas border border-line text-white'
+                        className={`flex items-center gap-3 rounded-xl px-3 py-2.5 cursor-pointer transition-colors ${
+                          isSelected ? 'bg-panel' : ''
                         }`}
                       >
-                        <div className="flex items-center gap-3">
-                          <div
-                            className={`p-2 rounded-xl shrink-0 ${
-                              isSelected
-                                ? 'bg-canvas text-brand'
-                                : action.color
-                            }`}
-                          >
-                            <action.icon className="w-4 h-4 stroke-[2.5]" />
-                          </div>
-                          <div>
-                            <div
-                              className={`text-xs ${
-                                isSelected ? 'font-semibold text-white' : 'font-bold text-white'
-                              }`}
-                            >
-                              {action.title}
-                            </div>
-                            <div
-                              className={`text-xs ${
-                                isSelected ? 'font-bold text-white/80' : 'font-medium text-slate-400'
-                              }`}
-                            >
-                              {action.subtitle}
-                            </div>
-                          </div>
+                        <div
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                            isSelected ? 'bg-surface' : 'bg-panel'
+                          } ${action.color}`}
+                        >
+                          <action.icon className="w-[18px] h-[18px]" aria-hidden="true" />
                         </div>
-                        {isSelected && <ArrowRight className="w-4 h-4 text-white stroke-[3]" />}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm leading-[21px] font-medium text-white truncate">{action.title}</div>
+                          <div className="text-xs leading-[17px] text-fg-muted truncate">{action.subtitle}</div>
+                        </div>
+                        {isSelected && <ArrowUpRight className="w-[18px] h-[18px] text-white shrink-0" aria-hidden="true" />}
                       </div>
                     );
                   })}
@@ -256,10 +237,8 @@ export const CommandPaletteModal: React.FC = () => {
 
               {/* Tasks */}
               {matchedTasks.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="text-xs font-medium text-slate-400 tracking-wide px-3 py-1">
-                    Tarefas ({matchedTasks.length})
-                  </div>
+                <div>
+                  <div className={groupLabelCls}>Tarefas ({matchedTasks.length})</div>
                   {matchedTasks.map((t) => {
                     const globalIdx = allResults.findIndex((r) => r.item === t);
                     const isSelected = globalIdx === selectedIndex;
@@ -276,56 +255,37 @@ export const CommandPaletteModal: React.FC = () => {
                       : t.status === 'overdue'
                       ? 'Atrasada'
                       : 'Backlog';
+                    const statusDot = customStatus?.dotColor || 'var(--color-fg-subtle)';
 
                     return (
                       <div
                         key={t.id}
                         onClick={() => handleSelect({ type: 'task', item: t })}
                         onMouseEnter={() => setSelectedIndex(globalIdx)}
-                        className={`flex items-center justify-between p-3 rounded-2xl cursor-pointer transition-all ${
-                          isSelected
-                            ? 'bg-gradient-to-r from-brand to-brand-alt text-white shadow-lg shadow-brand/25 font-semibold'
-                            : 'bg-canvas/70 hover:bg-canvas border border-line text-white'
+                        className={`flex items-center gap-3 rounded-xl px-3 py-2.5 cursor-pointer transition-colors ${
+                          isSelected ? 'bg-panel' : ''
                         }`}
                       >
-                        <div className="flex items-center gap-3 min-w-0 flex-1 pr-3">
-                          <div
-                            className={`p-2 rounded-xl shrink-0 ${
-                              isSelected
-                                ? 'bg-canvas text-brand'
-                                : 'bg-surface border border-white/5 text-slate-300'
-                            }`}
-                          >
-                            <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div
-                              className={`text-xs truncate ${
-                                isSelected ? 'font-semibold text-white' : 'font-bold text-white'
-                              }`}
-                            >
-                              {t.title}
-                            </div>
-                            <div
-                              className={`text-xs truncate ${
-                                isSelected ? 'font-bold text-white/80' : 'font-medium text-slate-400'
-                              }`}
-                            >
-                              {t.projectName || 'Geral'} {t.assigneeName ? `· ${t.assigneeName}` : ''}
-                            </div>
+                        <SquareKanban
+                          className={`w-5 h-5 shrink-0 ${isSelected ? 'text-brand' : 'text-fg-muted'}`}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm leading-[21px] font-semibold text-white truncate">{t.title}</div>
+                          <div className="text-xs leading-[17px] text-fg-muted truncate">
+                            {t.projectName || 'Geral'} {t.assigneeName ? `· ${t.assigneeName}` : ''}
                           </div>
                         </div>
 
-                        <Badge
-                          size="sm"
-                          className={`shrink-0 ${
-                            isSelected
-                              ? '!bg-canvas !text-brand !border-transparent'
-                              : '!bg-surface !text-slate-300 !border-white/5'
-                          }`}
+                        {/* Etiqueta de status: fundo levemente tingido pela cor da coluna; text-ink fica legível nos dois temas */}
+                        <span
+                          className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs leading-4 font-medium text-ink"
+                          style={{ backgroundColor: `color-mix(in srgb, ${statusDot} 22%, transparent)` }}
                         >
+                          <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: statusDot }} aria-hidden="true" />
                           {statusLabel}
-                        </Badge>
+                        </span>
+                        {isSelected && <ArrowUpRight className="w-[18px] h-[18px] text-white shrink-0" aria-hidden="true" />}
                       </div>
                     );
                   })}
@@ -336,19 +296,10 @@ export const CommandPaletteModal: React.FC = () => {
         </div>
 
         {/* Modal Footer Bar */}
-        <div className="px-4 py-3 bg-[#000A17] border-t border-slate-800 flex items-center justify-between text-xs text-slate-400 font-medium">
-          <div className="flex items-center gap-4">
-            <span className="flex items-center gap-1.5">
-              <span className="bg-field border border-slate-700 text-white px-1.5 py-0.5 rounded-lg font-mono text-[11px] font-bold">↑</span>
-              <span className="bg-field border border-slate-700 text-white px-1.5 py-0.5 rounded-lg font-mono text-[11px] font-bold">↓</span> Navegar
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="bg-field border border-slate-700 text-white px-1.5 py-0.5 rounded-lg font-mono text-[11px] font-bold">↵</span> Selecionar
-            </span>
-          </div>
-          <span className="flex items-center gap-1.5">
-            <span className="bg-field border border-slate-700 text-white px-1.5 py-0.5 rounded-lg font-mono text-[11px] font-bold">ESC</span> Fechar
-          </span>
+        <div className="px-5 py-3.5 bg-panel shrink-0 flex items-center gap-4 text-xs leading-[17px] text-fg-muted">
+          <span>↑↓ navegar</span>
+          <span>↵ abrir</span>
+          <span>esc fechar</span>
         </div>
       </div>
     </div>

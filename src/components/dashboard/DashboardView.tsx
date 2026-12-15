@@ -15,6 +15,7 @@ import {
   filterDashboardTasks,
   computeDashboardMetrics,
   computeWorkloadMembers,
+  DashboardFilter,
 } from './dashboardUtils';
 
 export const DashboardView: React.FC = () => {
@@ -48,7 +49,7 @@ export const DashboardView: React.FC = () => {
 
   // Handlers estabilizados para evitar renders desnecessários nos filhos memoizados
   const handleFilterChange = useCallback(
-    (filter: string) => {
+    (filter: DashboardFilter) => {
       setActiveFilter(filter);
     },
     [setActiveFilter]
@@ -75,7 +76,7 @@ export const DashboardView: React.FC = () => {
 
 
   return (
-    <div className="space-y-6 w-full px-4 sm:px-8 pb-12">
+    <div className="flex flex-col gap-5 w-full min-w-0 pb-8">
       {/* Top Header */}
       <DashboardHeader
         activeFilter={activeFilter}
@@ -83,13 +84,13 @@ export const DashboardView: React.FC = () => {
         onNewTaskClick={handleNewTaskClick}
       />
 
-      {/* 3 Stat KPI Cards - High Contrast Dark Theme */}
+      {/* 3 cartões de KPI: neutro, destaque (degradê) e alerta */}
       <DashboardStatCards metrics={dashboardMetrics} />
 
       {/* Main Grid: Núcleo Operacional (Demandas Ativas vs Produtividade Criativa & Sprint) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Coluna Esquerda (7 cols): Fluxo Operacional & Carga de Trabalho */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="lg:col-span-7 flex flex-col gap-5 min-w-0">
           <DashboardActiveTasks
             tasks={filteredTasks}
             isLoading={isLoadingTasks}
@@ -108,7 +109,7 @@ export const DashboardView: React.FC = () => {
         </div>
 
         {/* Coluna Direita (5 cols): Ranking Criativo & Sprint Overview */}
-        <div className="lg:col-span-5 space-y-6">
+        <div className="lg:col-span-5 flex flex-col gap-5 min-w-0">
           {/* 🏆 Ranking de Produtividade Criativa */}
           <CreativeRankingWidget
             employees={employees}

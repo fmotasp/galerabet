@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
 import { Employee } from '../../types';
-import { Avatar } from '../ui';
+import { Avatar, Panel, PanelHeader } from '../ui';
 import { WorkloadMemberItem } from './dashboardUtils';
 
 interface DashboardWorkloadWidgetProps {
@@ -10,37 +9,53 @@ interface DashboardWorkloadWidgetProps {
   onSelectEmployee: (emp: Employee) => void;
 }
 
+// Reflete o cálculo de computeWorkloadMembers/getActiveWorkloadCount (dashboardUtils.ts)
+const WORKLOAD_HELP_TEXT =
+  'Demandas ativas são as atribuídas à pessoa que ainda não estão em aprovação, revisão, postagem ou concluídas. A capacidade ideal vem do cadastro de cada colaborador (mínimo de 2). A sugestão de distribuição prioriza criativos com capacidade ociosa.';
+
 export const DashboardWorkloadWidget: React.FC<DashboardWorkloadWidgetProps> = React.memo(
   ({ workloadMembers, totalBacklogCount, onSelectEmployee }) => {
     const [isExpanded, setIsExpanded] = useState(false);
+    const [isHelpOpen, setIsHelpOpen] = useState(false);
 
     return (
-      <div className="bg-surface rounded-2xl p-6 shadow-lg space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-bold text-white text-xl tracking-tight flex items-center gap-1.5">
+      <Panel>
+        <PanelHeader
+          title={
+            <span className="inline-flex items-center gap-1.5">
               Carga de Trabalho da Equipe
-              <span 
-                className="ml-1 flex items-center justify-center w-4 h-4 rounded-full bg-white/10 text-slate-300 text-[11px] cursor-help font-normal tracking-normal"
-                title="A capacidade ideal padrão é de 3 demandas ativas (em progresso ou aprovação) por pessoa. A sugestão de distribuição prioriza criativos com capacidade ociosa."
+              {/* Botão em vez de title=: o title não aparece com toque no celular */}
+              <button
+                type="button"
+                onClick={() => setIsHelpOpen((v) => !v)}
+                aria-expanded={isHelpOpen}
+                aria-label="Como a capacidade é calculada"
+                title={WORKLOAD_HELP_TEXT}
+                className="shrink-0 flex items-center justify-center w-6 h-6 sm:w-4 sm:h-4 rounded-full bg-panel text-fg-muted text-[11px] cursor-help font-normal"
               >
                 ?
-              </span>
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Capacidade ativa e sugestões de distribuição do Backlog
-            </p>
-          </div>
-          {totalBacklogCount > 0 && (
-            <span className="text-xs font-semibold bg-brand/10 border border-brand/30 text-brand px-2.5 py-1 rounded-full animate-pulse shrink-0">
-              {totalBacklogCount} no Backlog
+              </button>
             </span>
-          )}
-        </div>
+          }
+          subtitle="Capacidade ativa e sugestões de distribuição do Backlog"
+          action={
+            totalBacklogCount > 0 ? (
+              <span className="inline-flex items-center rounded-full bg-brand-soft text-brand px-3 py-1.5 text-[13px] leading-[19px] font-medium whitespace-nowrap">
+                {totalBacklogCount} no Backlog
+              </span>
+            ) : undefined
+          }
+        />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        {isHelpOpen && (
+          <p className="mt-4 text-xs text-fg-muted bg-panel rounded-xl p-3 leading-relaxed">
+            {WORKLOAD_HELP_TEXT}
+          </p>
+        )}
+
+        <div className="mt-3">
           {workloadMembers.length === 0 ? (
-            <div className="text-center py-6 text-xs text-slate-400">
+            <div className="text-center py-6 text-xs text-fg-muted">
               Nenhum designer ou video maker ativo encontrado.
             </div>
           ) : (
@@ -51,91 +66,83 @@ export const DashboardWorkloadWidget: React.FC<DashboardWorkloadWidgetProps> = R
                   Math.round((activeDemands / maxIdealCapacity) * 100)
                 );
 
+                const state =
+                  availableCapacity > 0 ? 'free' : activeDemands === maxIdealCapacity ? 'full' : 'over';
+
+                const suggestion =
+                  state === 'free'
+                    ? `Pode receber até +${availableCapacity} ${availableCapacity === 1 ? 'demanda' : 'demandas'}`
+                    : state === 'full'
+                    ? 'Carga ideal atingida (0 vagas)'
+                    : `Sobrecarga (+${activeDemands - maxIdealCapacity} acima do limite)`;
+
+                const textTone =
+                  state === 'free' ? 'text-positive' : state === 'full' ? 'text-gold' : 'text-danger';
+                const barTone =
+                  state === 'free' ? 'bg-brand-gradient' : state === 'full' ? 'bg-gold' : 'bg-danger';
+
                 return (
                   <div
                     key={emp.id}
                     id={`workload-member-${emp.id}`}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => onSelectEmployee(emp)}
-                    className="group cursor-pointer p-4 rounded-xl bg-canvas/60 hover:bg-surface border border-white/5 hover:border-line-hover transition-all shadow-xs flex flex-col justify-between"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectEmployee(emp);
+                      }
+                    }}
+                    className="group flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2 py-4 cursor-pointer min-w-0"
                   >
-                    <div className="flex items-center justify-between mb-2 gap-2">
-                      {/* Member Info */}
-                      <div className="flex items-center gap-3 min-w-0">
-                        <Avatar
-                          src={emp.avatarUrl}
-                          name={emp.name}
-                          alt={emp.name}
-                          size="md"
-                          className="!w-9 !h-9 ring-1 ring-brand/40 shrink-0 [&>div]:bg-canvas [&>div]:border [&>div]:border-brand/40 [&>div]:text-brand [&>div]:font-bold [&>div]:text-xs shadow-xs"
-                        />
-                        <div className="min-w-0">
-                          <div className="font-bold text-white text-sm group-hover:text-brand transition-colors truncate">
-                            {emp.name}
-                          </div>
-                          <div className="text-xs text-slate-400 font-medium">
-                            {emp.role || 'Colaborador'}
-                          </div>
+                    {/* Pessoa */}
+                    <div className="flex items-center gap-3 min-w-0 flex-1 sm:flex-none sm:w-[244px]">
+                      <Avatar
+                        src={emp.avatarUrl}
+                        name={emp.name}
+                        alt={emp.name}
+                        size="md"
+                        className="!w-8 !h-8 shrink-0 [&>div]:bg-brand-gradient [&>div]:border-0 [&>div]:text-on-ink [&>div]:font-medium [&>div]:text-xs"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-sm leading-[21px] font-semibold text-white truncate group-hover:text-brand transition-colors">
+                          {emp.name}
+                        </div>
+                        <div className="text-xs leading-[17px] text-fg-muted truncate">
+                          {emp.role || 'Colaborador'}
                         </div>
                       </div>
+                    </div>
 
-                      {/* Demands Count Badge */}
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span
-                          className="text-xs bg-canvas border border-white/5 text-slate-200 font-bold px-2 py-0.5 rounded-lg"
-                          title="Total de demandas atribuídas"
-                        >
-                          <strong className="text-brand">{totalDemands}</strong> total
-                        </span>
-                        <span
-                          className="text-xs bg-chip border border-line-hover text-pink-300 font-bold px-2 py-0.5 rounded-lg"
-                          title="Demandas ativas em produção"
-                        >
-                          {activeDemands} ativas
-                        </span>
+                    {/* Totais */}
+                    <div className="w-[88px] shrink-0">
+                      <div
+                        className="text-[13px] leading-[19px] font-medium text-white"
+                        title="Total de demandas atribuídas"
+                      >
+                        {totalDemands} total
+                      </div>
+                      <div className="text-xs leading-[17px] text-fg-muted" title="Demandas ativas em produção">
+                        {activeDemands} ativas
                       </div>
                     </div>
 
-                    {/* Suggestion Badge (How many tasks can receive) */}
-                    <div className="flex items-center justify-between text-xs mb-1.5 font-bold">
-                      <span className="text-slate-400">Sugestão de Alocação:</span>
-                      {availableCapacity > 0 ? (
-                        <span className="text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 px-2 py-0.5 rounded-md flex items-center gap-1">
-                          <span>
-                            ✨ Pode receber até <strong>+{availableCapacity}</strong>{' '}
-                            {availableCapacity === 1 ? 'demanda' : 'demandas'}
-                          </span>
-                        </span>
-                      ) : activeDemands === maxIdealCapacity ? (
-                        <span className="text-amber-400 bg-amber-950/60 border border-amber-800/60 px-2 py-0.5 rounded-md">
-                          ⚠️ Carga ideal atingida (0 vagas)
-                        </span>
-                      ) : (
-                        <span className="text-rose-400 bg-rose-950/60 border border-rose-800/60 px-2 py-0.5 rounded-md">
-                          🚨 Sobrecarga (+{activeDemands - maxIdealCapacity} acima do limite)
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Capacity Progress Bar */}
-                    <div className="w-full h-1.5 bg-canvas rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          percentUsed >= 100
-                            ? 'bg-rose-500'
-                            : percentUsed >= 75
-                            ? 'bg-brand-alt'
-                            : percentUsed >= 50
-                            ? 'bg-brand'
-                            : 'bg-emerald-500'
-                        }`}
-                        style={{
-                          width: `${
-                            activeDemands === 0
-                              ? 0
-                              : Math.min(100, Math.max(5, percentUsed))
-                          }%`,
-                        }}
-                      />
+                    {/* Sugestão + barra de capacidade */}
+                    <div className="w-full sm:w-auto sm:flex-1 min-w-0 space-y-2">
+                      <p className={`text-xs leading-[17px] ${textTone}`}>
+                        Sugestão de Alocação: {suggestion}
+                      </p>
+                      <div className="w-full h-2 bg-panel rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${barTone}`}
+                          style={{
+                            width: `${
+                              activeDemands === 0 ? 0 : Math.min(100, Math.max(5, percentUsed))
+                            }%`,
+                          }}
+                        />
+                      </div>
                     </div>
                   </div>
                 );
@@ -144,26 +151,19 @@ export const DashboardWorkloadWidget: React.FC<DashboardWorkloadWidgetProps> = R
           )}
         </div>
 
-        {/* Expand / Collapse Button for Team Workload */}
+        {/* Ver mais / menos colaboradores */}
         {workloadMembers.length > 5 && (
           <button
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="w-full py-2.5 text-center text-xs font-bold text-brand hover:text-pink-400 transition-colors flex items-center justify-center gap-1 cursor-pointer pt-3 border-t border-line mt-4"
+            className="mt-2 text-sm font-medium text-brand hover:brightness-125 transition cursor-pointer"
           >
-            <span>
-              {isExpanded
-                ? 'Mostrar menos colaboradores'
-                : `Ver mais colaboradores (+${workloadMembers.length - 5})`}
-            </span>
-            <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform ${
-                isExpanded ? 'rotate-180' : ''
-              }`}
-            />
+            {isExpanded
+              ? 'Mostrar menos colaboradores'
+              : `Ver mais colaboradores (+${workloadMembers.length - 5})`}
           </button>
         )}
-      </div>
+      </Panel>
     );
   }
 );

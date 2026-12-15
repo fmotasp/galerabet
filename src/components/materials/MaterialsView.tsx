@@ -4,15 +4,16 @@ import {
   BookOpen,
   FolderArchive,
   Check,
-  ExternalLink,
   Search,
   Plus,
-  Edit2,
   Type,
   ImageIcon,
+  Layers,
+  MoreHorizontal,
 } from 'lucide-react';
 import { useApp, useProjects } from '../../context/AppContext';
 import { normalizeHex } from '../../lib/colorUtils';
+import { PageHeader, SectionLabel, EmptyState } from '../ui';
 
 export const MaterialsView: React.FC = () => {
   const { projects } = useProjects();
@@ -75,357 +76,235 @@ export const MaterialsView: React.FC = () => {
     );
   });
 
-  return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Top Header & Search Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface border border-line rounded-3xl p-5 shadow-xl">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-brand text-white flex items-center justify-center font-semibold shadow-lg shrink-0">
-            <Palette className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-white tracking-tight">
-              Material Auxiliar
-            </h1>
-            <p className="text-xs text-slate-400 font-medium">
-              Manuais de marca, packs de logos, paletas de cores e tipografias dos clientes
-            </p>
-          </div>
-        </div>
+  const openEditor = (client: any) => {
+    setEditingProject(client);
+    setIsNewProjectModalOpen(true);
+  };
 
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+  const isUrl = (v: string) => v.startsWith('http') || v.startsWith('www');
+  const toHref = (v: string) => (v.startsWith('www') ? `https://${v}` : v);
+  const hostOf = (v?: string) => {
+    if (!v) return 'Link';
+    try {
+      return new URL(toHref(v)).hostname.replace(/^www\./, '');
+    } catch {
+      return 'Link';
+    }
+  };
+
+  const copyFont = (font: string) => {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(font);
+    }
+    addToast('Tipografia Copiada!', `Fonte "${font}" copiada.`, 'info');
+  };
+
+  return (
+    <div className="flex flex-col gap-5 pb-6 animate-in fade-in duration-200">
+      <PageHeader
+        title="Material Auxiliar"
+        subtitle="Manuais de marca, packs de logos, paletas de cores e tipografias dos clientes"
+        actions={
           <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-[18px] h-[18px] text-fg-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Buscar cliente, cor ou categoria..."
+              aria-label="Buscar material"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 bg-raised border border-line focus:border-brand/50 focus:ring-2 focus:ring-brand/30 rounded-xl text-xs font-semibold text-white placeholder-slate-500 focus:outline-none transition-all shadow-inner"
+              className="h-10 w-full rounded-full border border-line bg-surface pl-10 pr-14 text-[13px] text-white placeholder:text-fg-subtle focus:outline-none focus:border-brand transition-colors"
             />
+            <kbd aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-panel px-1.5 py-0.5 font-sans text-[10px] font-medium text-fg-muted">⌘ K</kbd>
           </div>
-        </div>
-      </div>
+        }
+      />
 
-      {/* Grid of Client Brand Materials */}
+      {/* Grade de clientes */}
       {filteredClients.length === 0 ? (
-        <div className="py-20 flex flex-col items-center justify-center text-center bg-gradient-to-b from-popover to-transparent rounded-3xl border border-white/5 border-dashed">
-          <div className="w-16 h-16 rounded-full bg-raised flex items-center justify-center mb-4 shadow-inner">
-            <Palette className="w-8 h-8 text-slate-500" />
-          </div>
-          <h3 className="text-lg font-bold text-slate-200">Nenhum cliente ou material</h3>
-          <p className="text-sm text-slate-500 mt-2 max-w-sm mx-auto">
-            {searchQuery
-              ? 'Nenhum resultado corresponde à sua pesquisa. Tente outro termo.'
-              : 'Cadastre seus clientes na aba de Cadastros para que seus materiais e identidades visuais apareçam aqui.'}
-          </p>
+        <div className="rounded-panel bg-surface">
+          <EmptyState
+            icon={Palette}
+            title="Nenhum cliente ou material"
+            description={
+              searchQuery
+                ? 'Nenhum resultado corresponde à sua pesquisa. Tente outro termo.'
+                : 'Cadastre seus clientes na aba de Cadastros para que seus materiais e identidades visuais apareçam aqui.'
+            }
+          />
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
           {filteredClients.map((client) => {
-            const hasColors = client.colorPalette && client.colorPalette.length > 0;
+            const hasColors = Boolean(client.colorPalette && client.colorPalette.length > 0);
             const hasManual = Boolean(client.brandManualUrl);
             const hasLogos = Boolean(client.logosPackUrl || client.logoUrl);
             const hasTypography = Boolean(client.typographyUrl);
             const hasTarjas = Boolean(client.tarjasUrl);
             const hasPsdBase = Boolean(client.psdBaseUrl);
 
+            const typography = client.typographyUrl?.trim() || '';
+            const typographyIsLink = hasTypography && isUrl(typography);
+            const fonts = hasTypography && !typographyIsLink
+              ? typography.split(/\s*[,/;|+]\s*/).map((f) => f.trim()).filter(Boolean)
+              : [];
+
+            const files: Array<{ key: string; label: string; href: string; icon: React.ReactNode }> = [];
+            if (hasManual) files.push({ key: 'manual', label: 'Manual da marca', href: client.brandManualUrl!, icon: <BookOpen className="w-[18px] h-[18px]" /> });
+            if (hasLogos) files.push({ key: 'logos', label: 'Pack de logos', href: (client.logosPackUrl || client.logoUrl)!, icon: <FolderArchive className="w-[18px] h-[18px]" /> });
+            if (typographyIsLink) files.push({ key: 'typography', label: 'Tipografia oficial', href: toHref(typography), icon: <Type className="w-[18px] h-[18px]" /> });
+            if (hasTarjas) files.push({ key: 'tarjas', label: 'Tarjas', href: client.tarjasUrl!, icon: <ImageIcon className="w-[18px] h-[18px]" /> });
+            if (hasPsdBase) files.push({ key: 'psd', label: 'PSD Base', href: client.psdBaseUrl!, icon: <Layers className="w-[18px] h-[18px]" /> });
+
+            const missing: string[] = [];
+            if (!hasColors) missing.push('Cores');
+            if (!hasManual) missing.push('Manual');
+            if (!hasLogos) missing.push('Logos');
+            if (!hasTypography) missing.push('Tipografia');
+            if (!hasTarjas) missing.push('Tarjas');
+            if (!hasPsdBase) missing.push('PSD Base');
+
+            const materialCount = [hasColors, hasManual, hasLogos, hasTypography, hasTarjas, hasPsdBase].filter(Boolean).length;
+
             return (
-              <div
-                key={client.id}
-                className="bg-surface border border-line hover:border-line-hover rounded-3xl p-6 flex flex-col justify-between space-y-5 transition-all shadow-xl hover:shadow-2xl group relative overflow-hidden"
-              >
-                {/* Accent Top Subtle Gradient */}
-                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand via-brand-alt to-transparent opacity-40 group-hover:opacity-100 transition-opacity" />
-
-                <div className="space-y-4">
-                  {/* Card Header: Logo, Name, Category & Edit Action */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-13 h-13 rounded-2xl bg-raised border border-line flex items-center justify-center overflow-hidden shrink-0 shadow-md p-1.5">
-                        {client.logoUrl ? (
-                          <img
-                            src={client.logoUrl}
-                            alt={client.name}
-                            className="w-full h-full object-contain"
-                          />
-                        ) : (
-                          <div className="w-full h-full rounded-xl bg-brand text-white flex items-center justify-center font-semibold text-sm">
-                            {client.name.slice(0, 2).toUpperCase()}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="min-w-0">
-                        <h3 className="text-base font-bold text-white truncate group-hover:text-white transition-colors" title={client.name}>
-                          {client.name}
-                        </h3>
-                        <div className="flex items-center gap-2 mt-1 flex-wrap">
-                          <span className="px-2 py-0.5 rounded-lg bg-raised border border-line text-[11px] font-bold text-slate-300">
-                            {client.category || 'Geral'}
-                          </span>
-                          {client.totalTasks !== undefined && client.totalTasks > 0 && (
-                            <span className="text-[11px] text-slate-400 font-medium">
-                              {client.totalTasks} demandas
-                            </span>
-                          )}
-                        </div>
-                      </div>
+              <div key={client.id} className="flex flex-col gap-4 rounded-panel bg-surface p-6">
+                {/* Cabeçalho: logo, nome, categoria e editar */}
+                <div className="flex items-center gap-3">
+                  {client.logoUrl ? (
+                    <div className="h-11 w-11 shrink-0 overflow-hidden rounded-[14px] bg-canvas p-1.5">
+                      <img src={client.logoUrl} alt={client.name} className="h-full w-full object-contain" />
                     </div>
-
-                    <button aria-label="Editar materiais deste cliente"
-                      onClick={() => {
-                        setEditingProject(client);
-                        setIsNewProjectModalOpen(true);
-                      }}
-                      className="p-2 rounded-xl text-slate-400 hover:text-white bg-raised hover:bg-line border border-line transition-all cursor-pointer shrink-0 shadow-xs"
-                      title="Editar materiais deste cliente"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Descrição se houver */}
-                  {client.description && (
-                    <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed">
-                      {client.description}
-                    </p>
+                  ) : (
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-brand-gradient text-sm font-semibold text-white">
+                      {client.name.slice(0, 2).toUpperCase()}
+                    </div>
                   )}
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-[15px] leading-[22px] font-semibold text-white" title={client.name}>
+                      {client.name}
+                    </h3>
+                    <p className="truncate text-xs leading-[17px] text-fg-muted">
+                      {client.category || 'Cliente'} · {materialCount} {materialCount === 1 ? 'material' : 'materiais'}
+                      {client.totalTasks !== undefined && client.totalTasks > 0 && ` · ${client.totalTasks} demandas`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Editar materiais deste cliente"
+                    title="Editar materiais deste cliente"
+                    onClick={() => openEditor(client)}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-line hover:text-white transition-colors cursor-pointer"
+                  >
+                    <MoreHorizontal className="w-[18px] h-[18px]" />
+                  </button>
+                </div>
 
-                  {/* Seção de Paleta de Cores */}
-                  <div className="space-y-2 pt-2 border-t border-raised">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                        <Palette className="w-3.5 h-3.5 text-brand" />
-                        <span>Paleta de Cores</span>
-                      </span>
-                      <span className="text-[11px] text-slate-400">Clique na cor p/ copiar</span>
+                {client.description && (
+                  <p className="-mt-1 line-clamp-2 text-[13px] leading-[19px] text-fg-muted">{client.description}</p>
+                )}
+
+                {/* Paleta de cores */}
+                {hasColors && (
+                  <div className="flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <SectionLabel>Paleta de cores</SectionLabel>
+                      <span className="text-[11px] text-fg-subtle">Clique na cor p/ copiar</span>
                     </div>
-
-                    {hasColors ? (
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        {client.colorPalette!.map((c, i) => {
-                          // Dados antigos podem estar sem # ou no formato curto: mostra e copia sempre o código completo
-                          const hex = normalizeHex(c.hex) ?? c.hex;
-                          const isCopied = copiedHex === hex;
-                          return (
-                            <button aria-label={`Copiar cor ${hex}`}
-                              key={i}
-                              type="button"
-                              onClick={() => handleCopyColor(hex, client.name)}
-                              className="p-2 rounded-xl bg-raised border border-white/5 hover:border-line-hover transition-all text-left group/color cursor-pointer active:scale-95 relative overflow-hidden"
-                              title={`Copiar ${hex}`}
+                    <div className="flex flex-wrap gap-2">
+                      {client.colorPalette!.map((c, i) => {
+                        // Dados antigos podem estar sem # ou no formato curto: mostra e copia sempre o código completo
+                        const hex = normalizeHex(c.hex) ?? c.hex;
+                        const isCopied = copiedHex === hex;
+                        return (
+                          <button
+                            aria-label={`Copiar cor ${hex}`}
+                            key={i}
+                            type="button"
+                            onClick={() => handleCopyColor(hex, client.name)}
+                            className="group/color min-w-[72px] flex-1 basis-[72px] text-left cursor-pointer"
+                            title={`Copiar ${hex}${c.name ? ` (${c.name})` : ''}`}
+                          >
+                            <div
+                              className="relative h-14 w-full overflow-hidden rounded-xl border border-white/10 transition-transform group-hover/color:scale-[1.03] group-active/color:scale-95"
+                              style={{ backgroundColor: hex }}
                             >
-                              <div className="flex items-center gap-2">
-                                <div
-                                  className="w-5 h-5 rounded-lg border border-white/20 shadow-xs shrink-0"
-                                  style={{ backgroundColor: hex }}
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <span className="text-[11px] font-mono font-semibold text-white block truncate uppercase">
-                                    {hex}
-                                  </span>
-                                  <span className="text-[11px] text-slate-300 block truncate font-medium">
-                                    {c.name || `Cor ${i + 1}`}
-                                  </span>
-                                </div>
-                              </div>
                               {isCopied && (
-                                <div className="absolute inset-0 bg-emerald-600/90 flex items-center justify-center gap-1 text-[11px] font-semibold text-white animate-in fade-in">
+                                <div className="absolute inset-0 flex items-center justify-center gap-1 bg-black/60 text-[11px] font-semibold text-white animate-in fade-in">
                                   <Check className="w-3 h-3 stroke-[3]" />
                                   <span>Copiado!</span>
                                 </div>
                               )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div
-                        onClick={() => {
-                          setEditingProject(client);
-                          setIsNewProjectModalOpen(true);
-                        }}
-                        className="p-3 bg-raised/60 border border-dashed border-line hover:border-line-hover rounded-xl text-center cursor-pointer transition-colors"
-                      >
-                        <span className="text-xs font-semibold text-slate-300 hover:text-white">
-                          + Adicionar cores da marca
-                        </span>
-                      </div>
-                    )}
+                            </div>
+                            <span className="mt-2 block truncate text-xs uppercase text-fg-muted">{hex}</span>
+                            {c.name && <span className="block truncate text-[11px] text-fg-subtle">{c.name}</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                )}
 
-                {/* Card Footer Actions: Manual da Marca, Pack de Logos & Tipografia */}
-                <div className="space-y-2 pt-4 border-t border-raised">
+                {/* Tipografia (nome da fonte) */}
+                {fonts.length > 0 && (
                   <div className="grid grid-cols-2 gap-2">
-                    {/* Botão 1: Manual da Marca */}
-                    {hasManual ? (
-                      <a
-                        href={client.brandManualUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-2.5 bg-raised hover:bg-line text-white border border-line hover:border-amber-500/60 rounded-xl text-xs font-bold transition-all flex items-center justify-between group/link"
-                        title="Abrir Manual da Marca"
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <BookOpen className="w-4 h-4 text-amber-400 shrink-0 group-hover/link:scale-110 transition-transform" />
-                          <span className="truncate text-white">Manual</span>
-                        </div>
-                        <ExternalLink className="w-3 h-3 text-slate-400 group-hover/link:text-white shrink-0 ml-1" />
-                      </a>
-                    ) : (
+                    {fonts.map((font) => (
                       <button
+                        key={font}
                         type="button"
-                        onClick={() => {
-                          setEditingProject(client);
-                          setIsNewProjectModalOpen(true);
-                        }}
-                        className="px-3 py-2.5 bg-raised/40 hover:bg-raised text-slate-400 hover:text-white border border-dashed border-line rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                        onClick={() => copyFont(font)}
+                        className="flex flex-col items-start rounded-[14px] bg-canvas p-3.5 text-left hover:bg-line/60 transition-colors cursor-pointer"
+                        title={`Copiar fonte: ${font}`}
                       >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Manual</span>
+                        <span className="text-lg leading-[26px] font-semibold text-white" style={{ fontFamily: `"${font}", var(--font-sans)` }}>Aa</span>
+                        <span className="mt-1 w-full truncate text-[13px] leading-[19px] font-medium text-white">{font}</span>
+                        <span className="mt-1 text-xs text-fg-muted">Tipografia</span>
                       </button>
-                    )}
+                    ))}
+                  </div>
+                )}
 
-                    {/* Botão 2: Pack de Logos */}
-                    {hasLogos ? (
-                      <a
-                        href={client.logosPackUrl || client.logoUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-2.5 bg-raised hover:bg-line text-white border border-line hover:border-blue-500/60 rounded-xl text-xs font-bold transition-all flex items-center justify-between group/link"
-                        title="Abrir Pack de Logos"
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <FolderArchive className="w-4 h-4 text-blue-400 shrink-0 group-hover/link:scale-110 transition-transform" />
-                          <span className="truncate text-white">Logos</span>
+                {/* Arquivos e links */}
+                {files.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    {files.map((f) => (
+                      <div key={f.key} className="flex items-center gap-3 rounded-xl bg-canvas px-3 py-2.5">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-soft text-brand">
+                          {f.icon}
                         </div>
-                        <ExternalLink className="w-3 h-3 text-slate-400 group-hover/link:text-white shrink-0 ml-1" />
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingProject(client);
-                          setIsNewProjectModalOpen(true);
-                        }}
-                        className="px-3 py-2.5 bg-raised/40 hover:bg-raised text-slate-400 hover:text-white border border-dashed border-line rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Logos</span>
-                      </button>
-                    )}
-
-                    {/* Botão 3: Tipografia */}
-                    {hasTypography ? (
-                      client.typographyUrl!.startsWith('http') || client.typographyUrl!.startsWith('www') ? (
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13px] leading-[19px] font-medium text-white">{f.label}</p>
+                          <p className="truncate text-xs leading-[17px] text-fg-muted">{hostOf(f.href)}</p>
+                        </div>
                         <a
-                          href={client.typographyUrl!.startsWith('www') ? `https://${client.typographyUrl}` : client.typographyUrl}
+                          href={f.href}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="px-3 py-2.5 bg-raised hover:bg-line text-white border border-line hover:border-emerald-500/60 rounded-xl text-xs font-bold transition-all flex items-center justify-between group/link"
-                          title="Abrir Tipografia Oficial"
+                          className="shrink-0 rounded-full border border-line-strong px-4 py-2 text-[13px] font-medium text-white hover:bg-line transition-colors"
+                          title={`Abrir ${f.label}`}
                         >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <Type className="w-4 h-4 text-emerald-400 shrink-0 group-hover/link:scale-110 transition-transform" />
-                            <span className="truncate text-white">Tipografia</span>
-                          </div>
-                          <ExternalLink className="w-3 h-3 text-slate-400 group-hover/link:text-white shrink-0 ml-1" />
+                          Baixar
                         </a>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (navigator.clipboard && window.isSecureContext) {
-                              navigator.clipboard.writeText(client.typographyUrl!);
-                            }
-                            addToast('Tipografia Copiada!', `Fonte "${client.typographyUrl}" copiada.`, 'info');
-                          }}
-                          className="px-3 py-2.5 bg-raised hover:bg-line text-white border border-line hover:border-emerald-500/60 rounded-xl text-xs font-bold transition-all flex items-center justify-between group/link cursor-pointer"
-                          title={`Fonte: ${client.typographyUrl}`}
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <Type className="w-4 h-4 text-emerald-400 shrink-0 group-hover/link:scale-110 transition-transform" />
-                            <span className="truncate text-white" title={client.typographyUrl}>
-                              {client.typographyUrl}
-                            </span>
-                          </div>
-                        </button>
-                      )
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingProject(client);
-                          setIsNewProjectModalOpen(true);
-                        }}
-                        className="px-3 py-2.5 bg-raised/40 hover:bg-raised text-slate-400 hover:text-white border border-dashed border-line rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Tipografia</span>
-                      </button>
-                    )}
-
-                    {/* Botão 4: Tarjas */}
-                    {hasTarjas ? (
-                      <a
-                        href={client.tarjasUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-2.5 bg-raised hover:bg-line text-white border border-line hover:border-amber-400/60 rounded-xl text-xs font-bold transition-all flex items-center justify-between group/link"
-                        title="Abrir Tarjas"
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <ImageIcon className="w-4 h-4 text-amber-400 shrink-0 group-hover/link:scale-110 transition-transform" />
-                          <span className="truncate text-white">Tarjas</span>
-                        </div>
-                        <ExternalLink className="w-3 h-3 text-slate-400 group-hover/link:text-white shrink-0 ml-1" />
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingProject(client);
-                          setIsNewProjectModalOpen(true);
-                        }}
-                        className="px-3 py-2.5 bg-raised/40 hover:bg-raised text-slate-400 hover:text-white border border-dashed border-line rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Tarjas</span>
-                      </button>
-                    )}
-
-                    {/* Botão 5: PSD Base */}
-                    {hasPsdBase ? (
-                      <a
-                        href={client.psdBaseUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-2.5 bg-raised hover:bg-line text-white border border-line hover:border-line-hover rounded-xl text-xs font-bold transition-all flex items-center justify-between group/link col-span-2"
-                        title="Abrir PSD Base"
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <ImageIcon className="w-4 h-4 text-brand shrink-0 group-hover/link:scale-110 transition-transform" />
-                          <span className="truncate text-white">PSD Base</span>
-                        </div>
-                        <ExternalLink className="w-3 h-3 text-slate-400 group-hover/link:text-white shrink-0 ml-1" />
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingProject(client);
-                          setIsNewProjectModalOpen(true);
-                        }}
-                        className="px-3 py-2.5 bg-raised/40 hover:bg-raised text-slate-400 hover:text-white border border-dashed border-line rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer col-span-2"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>PSD Base</span>
-                      </button>
-                    )}
+                      </div>
+                    ))}
                   </div>
-                </div>
+                )}
+
+                {/* Materiais que faltam: atalho para o editor */}
+                {missing.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {missing.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => openEditor(client)}
+                        className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong px-2.5 py-1 text-xs text-fg-muted hover:text-white hover:border-line-hover transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}

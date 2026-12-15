@@ -1,15 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import {
-  Trophy,
-  Crown,
-  Sparkles,
-  Flame,
-  CheckCircle2,
-  ChevronDown,
-} from 'lucide-react';
+import { Panel, PanelHeader, Segmented, SegmentedOption, SectionLabel } from '../ui';
 import { Employee, Task } from '../../types';
 import { isTaskCompleted, parseTaskDueDate } from '../../lib/taskDateUtils';
 import { sumTaskWeight } from '../../lib/taskUtils';
+
+const RANKING_HELP_TEXT =
+  'O ranking contabiliza as tarefas em que o criativo é o responsável. A taxa (%) representa a proporção de tarefas concluídas/entregues sobre o total de demandas atribuídas no período.';
 
 interface CreativeRankingWidgetProps {
   employees: Employee[];
@@ -25,6 +21,7 @@ export const CreativeRankingWidget: React.FC<CreativeRankingWidgetProps> = ({
   const [selectedRole, setSelectedRole] = useState<'all' | 'designer' | 'videomaker'>('all');
   const [selectedPeriod, setSelectedPeriod] = useState<'all' | 'month' | '7d'>('all');
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
+  const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
 
   // Filtra as tarefas de acordo com o período selecionado
   const filteredTasks = useMemo(() => {
@@ -164,339 +161,192 @@ export const CreativeRankingWidget: React.FC<CreativeRankingWidgetProps> = ({
   const others = rankingList.slice(3);
   const visibleOthers = isExpanded ? others : others.slice(0, 3);
 
+  type RankItem = (typeof rankingList)[number];
+
+  const roleOptions: SegmentedOption<'all' | 'designer' | 'videomaker'>[] = [
+    { value: 'all', label: 'Todos' },
+    { value: 'designer', label: 'Designers' },
+    { value: 'videomaker', label: 'Vídeos' },
+  ];
+  const periodOptions: SegmentedOption<'all' | 'month' | '7d'>[] = [
+    { value: 'all', label: 'Geral' },
+    { value: 'month', label: 'Mês' },
+    { value: '7d', label: '7d' },
+  ];
+
+  // Avatar redondo: foto ou iniciais sobre o degradê da marca
+  const renderAvatar = (emp: Employee, sizeClass: string, textClass: string) => (
+    <div
+      className={`${sizeClass} rounded-full bg-brand-gradient overflow-hidden shrink-0 flex items-center justify-center font-medium text-on-ink ${textClass}`}
+    >
+      {emp.avatarUrl ? (
+        <img src={emp.avatarUrl} alt={emp.name} className="w-full h-full object-cover" />
+      ) : (
+        emp.initials || emp.name.slice(0, 2)
+      )}
+    </div>
+  );
+
+  // Cartão do pódio (TOP 1 em degradê e mais alto)
+  const renderPodium = (item: RankItem | null, place: 1 | 2 | 3) => {
+    const isFirst = place === 1;
+    if (!item) {
+      return (
+        <div
+          className={`w-full rounded-card bg-panel flex items-center justify-center text-xs text-fg-subtle ${
+            isFirst ? 'h-[196px]' : 'h-[170px]'
+          }`}
+        >
+          -
+        </div>
+      );
+    }
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => onSelectEmployee && onSelectEmployee(item.employee)}
+        onKeyDown={(e) => {
+          if ((e.key === 'Enter' || e.key === ' ') && onSelectEmployee) {
+            e.preventDefault();
+            onSelectEmployee(item.employee);
+          }
+        }}
+        className={`w-full rounded-card px-2 flex flex-col items-center justify-center text-center min-w-0 cursor-pointer transition-transform hover:-translate-y-1 ${
+          isFirst ? 'h-[196px] bg-brand-gradient text-white' : 'h-[170px] bg-panel'
+        }`}
+      >
+        <span
+          className={`text-[11px] leading-[14px] font-semibold uppercase tracking-[0.06em] ${
+            isFirst ? 'text-white' : 'text-fg-muted'
+          }`}
+        >
+          TOP {place}
+        </span>
+        <div className="mt-2.5">{renderAvatar(item.employee, 'w-11 h-11', 'text-sm')}</div>
+        <h4 className="mt-2.5 text-[15px] leading-[22px] font-semibold text-white truncate max-w-full">
+          {item.employee.name.split(' ')[0]}
+        </h4>
+        <span className={`mt-1 text-xs leading-[17px] truncate max-w-full ${isFirst ? 'text-white/85' : 'text-fg-muted'}`}>
+          {item.employee.role || (isFirst ? 'Líder' : 'Criativo')}
+        </span>
+        <span className="mt-2 text-[13px] leading-[19px] font-medium text-white whitespace-nowrap">
+          {item.completed} feitas · {item.rate}%
+        </span>
+      </div>
+    );
+  };
+
   return (
-    <div className="bg-surface rounded-2xl p-6 shadow-lg space-y-6 relative overflow-hidden">
-      {/* Glows de ambientação nas cores da RioSãoPaulo */}
-      <div className="absolute -top-20 -left-20 w-60 h-60 bg-brand/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-20 -right-20 w-60 h-60 bg-brand-alt/10 rounded-full blur-3xl pointer-events-none" />
+    <Panel>
+      <PanelHeader
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            Ranking Criativo
+            {/* Botão em vez de title=: o title não aparece com toque no celular */}
+            <button
+              type="button"
+              onClick={() => setIsHelpOpen((v) => !v)}
+              aria-expanded={isHelpOpen}
+              aria-label="Como o ranking é calculado"
+              title={RANKING_HELP_TEXT}
+              className="shrink-0 flex items-center justify-center w-6 h-6 sm:w-4 sm:h-4 rounded-full bg-panel text-fg-muted text-[11px] cursor-help font-normal"
+            >
+              ?
+            </button>
+          </span>
+        }
+        subtitle="Top produtividade de Design & Vídeo"
+      />
 
-      {/* Header com Título e Filtros */}
-      <div className="space-y-3 relative z-10">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-brand flex items-center justify-center text-white shadow-md shrink-0">
-              <Trophy className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-bold text-white text-xl tracking-tight flex items-center gap-1.5">
-                <span>Ranking Criativo</span>
-                <Sparkles className="w-4 h-4 text-gold" />
-                <span 
-                  className="ml-1 flex items-center justify-center w-4 h-4 rounded-full bg-white/10 text-slate-300 text-[11px] cursor-help"
-                  title="O ranking contabiliza as tarefas em que o criativo é o responsável. A taxa (%) representa a proporção de tarefas concluídas/entregues sobre o total de demandas atribuídas no período."
-                >
-                  ?
-                </span>
-              </h3>
-              <p className="text-xs text-slate-400 font-medium mt-0.5">
-                Top produtividade de Design & Vídeo
-              </p>
-            </div>
-          </div>
-        </div>
+      {isHelpOpen && (
+        <p className="mt-4 text-xs text-fg-muted bg-panel rounded-xl p-3 leading-relaxed">
+          {RANKING_HELP_TEXT}
+        </p>
+      )}
 
-        {/* Filtros rápidos compactos */}
-        <div className="flex items-center justify-between gap-1.5 flex-wrap pt-1">
-          {/* Cargo */}
-          <div className="flex items-center bg-canvas p-0.5 rounded-lg border border-line">
-            <button
-              type="button"
-              onClick={() => setSelectedRole('all')}
-              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                selectedRole === 'all'
-                  ? 'bg-gradient-to-r from-brand to-brand-alt text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Todos
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedRole('designer')}
-              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                selectedRole === 'designer'
-                  ? 'bg-gradient-to-r from-brand to-brand-alt text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Designers
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedRole('videomaker')}
-              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                selectedRole === 'videomaker'
-                  ? 'bg-gradient-to-r from-brand to-brand-alt text-white'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Vídeos
-            </button>
-          </div>
-
-          {/* Período */}
-          <div className="flex items-center bg-canvas p-0.5 rounded-lg border border-line">
-            <button
-              type="button"
-              onClick={() => setSelectedPeriod('all')}
-              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                selectedPeriod === 'all' ? 'bg-line-strong text-white' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Geral
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedPeriod('month')}
-              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                selectedPeriod === 'month' ? 'bg-line-strong text-white' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Mês
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedPeriod('7d')}
-              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                selectedPeriod === '7d' ? 'bg-line-strong text-white' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              7d
-            </button>
-          </div>
-        </div>
+      {/* Filtros: cargo e período */}
+      <div className="mt-5 flex items-center justify-between gap-2 flex-wrap">
+        <Segmented
+          options={roleOptions}
+          value={selectedRole}
+          onChange={setSelectedRole}
+          ariaLabel="Filtrar ranking por cargo"
+        />
+        <Segmented
+          options={periodOptions}
+          value={selectedPeriod}
+          onChange={setSelectedPeriod}
+          ariaLabel="Filtrar ranking por período"
+        />
       </div>
 
-      {/* ========================================================================= */}
-      {/* 🏆 PODIUM COMPACTO DOS TOP 3                                              */}
-      {/* ========================================================================= */}
-      <div className="grid grid-cols-3 gap-2.5 items-end pt-5 pb-1 relative z-10">
-        {/* TOP 2 (PRATA 🥈) */}
-        <div className="flex flex-col items-center text-center">
-          {top2 ? (
-            <div
-              onClick={() => onSelectEmployee && onSelectEmployee(top2.employee)}
-              className="w-full bg-surface border border-slate-700/60 hover:border-slate-400/80 rounded-2xl p-2.5 shadow-md transition-all hover:-translate-y-1 cursor-pointer flex flex-col items-center"
-            >
-              <div className="relative mb-2 flex items-center justify-center">
-                <div className="w-13 h-13 rounded-full p-0.5 ring-2 ring-slate-300/60 bg-gradient-to-b from-slate-200 to-slate-500 shadow flex items-center justify-center">
-                  {top2.employee.avatarUrl ? (
-                    <img
-                      src={top2.employee.avatarUrl}
-                      alt={top2.employee.name}
-                      className="w-full h-full rounded-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full rounded-full bg-surface text-slate-200 font-semibold text-xs flex items-center justify-center">
-                      {top2.employee.initials || top2.employee.name.slice(0, 2)}
-                    </div>
-                  )}
-                </div>
-                <div className="absolute -bottom-2 px-1.5 py-0.2 rounded-full bg-slate-300 text-slate-900 font-bold text-[11px] shadow uppercase">
-                  TOP 2
-                </div>
-              </div>
-
-              <h4 className="font-bold text-white text-xs mt-1.5 truncate max-w-[90px]">
-                {top2.employee.name.split(' ')[0]}
-              </h4>
-              <span className="text-xs text-slate-400 truncate max-w-[85px] block">
-                {top2.employee.role?.split(' ')[0] || 'Criativo'}
-              </span>
-
-              <div className="mt-2 pt-1.5 border-t border-white/5 w-full">
-                <div className="text-xs font-semibold text-white">
-                  {top2.completed} <span className="font-medium text-slate-400 text-[11px]">feitas</span>
-                </div>
-                <div className="text-xs text-emerald-400 font-bold">
-                  {top2.rate}%
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="w-full h-32 bg-surface rounded-2xl flex items-center justify-center text-xs text-slate-500">
-              -
-            </div>
-          )}
-        </div>
-
-        {/* TOP 1 (OURO 👑 - MAIOR/CENTRO) */}
-        <div className="flex flex-col items-center text-center">
-          {top1 ? (
-            <div
-              onClick={() => onSelectEmployee && onSelectEmployee(top1.employee)}
-              className="w-full bg-gradient-to-b from-[#221A0F] to-surface border-2 border-gold/80 hover:border-gold rounded-2xl p-3 shadow-xl shadow-gold/10 transition-all hover:-translate-y-1.5 cursor-pointer relative flex flex-col items-center scale-105"
-            >
-              {/* Coroa Dourada Flutuante */}
-              <div className="absolute -top-4 text-gold animate-bounce">
-                <Crown className="w-6 h-6 fill-gold drop-shadow-[0_2px_8px_rgba(255,185,3,0.6)]" />
-              </div>
-
-              <div className="relative mb-2 mt-1 flex items-center justify-center">
-                <div className="w-16 h-16 rounded-full p-1 ring-2 ring-gold bg-gradient-to-tr from-gold via-[#FFE082] to-brand-alt shadow-lg shadow-gold/30 flex items-center justify-center">
-                  {top1.employee.avatarUrl ? (
-                    <img
-                      src={top1.employee.avatarUrl}
-                      alt={top1.employee.name}
-                      className="w-full h-full rounded-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full rounded-full bg-surface text-gold font-semibold text-sm flex items-center justify-center">
-                      {top1.employee.initials || top1.employee.name.slice(0, 2)}
-                    </div>
-                  )}
-                </div>
-                <div className="absolute -bottom-2.5 px-2 py-0.5 rounded-full bg-gold text-slate-950 font-bold text-[11px] shadow uppercase flex items-center gap-0.5">
-                  <Flame className="w-3 h-3 fill-slate-950" />
-                  <span>TOP 1</span>
-                </div>
-              </div>
-
-              <h4 className="font-bold text-white text-sm mt-2 truncate max-w-[100px]">
-                {top1.employee.name.split(' ')[0]}
-              </h4>
-              <span className="text-xs text-[#FFE082] font-semibold truncate max-w-[95px] block">
-                {top1.employee.role?.split(' ')[0] || 'Líder'}
-              </span>
-
-              <div className="mt-2 pt-1.5 border-t border-gold/20 w-full">
-                <div className="text-sm font-bold text-gold">
-                  {top1.completed} <span className="font-bold text-slate-300 text-[11px]">feitas</span>
-                </div>
-                <div className="text-xs text-emerald-400 font-bold mt-0.5">
-                  {top1.rate}%
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="w-full h-36 bg-surface rounded-2xl flex items-center justify-center text-xs text-slate-500">
-              -
-            </div>
-          )}
-        </div>
-
-        {/* TOP 3 (BRONZE 🥉) */}
-        <div className="flex flex-col items-center text-center">
-          {top3 ? (
-            <div
-              onClick={() => onSelectEmployee && onSelectEmployee(top3.employee)}
-              className="w-full bg-surface border border-[#CD7F32]/50 hover:border-[#CD7F32]/80 rounded-2xl p-2.5 shadow-md transition-all hover:-translate-y-1 cursor-pointer flex flex-col items-center"
-            >
-              <div className="relative mb-2 flex items-center justify-center">
-                <div className="w-13 h-13 rounded-full p-0.5 ring-2 ring-[#CD7F32]/70 bg-gradient-to-b from-[#CD7F32] to-[#8C4A1E] shadow flex items-center justify-center">
-                  {top3.employee.avatarUrl ? (
-                    <img
-                      src={top3.employee.avatarUrl}
-                      alt={top3.employee.name}
-                      className="w-full h-full rounded-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full rounded-full bg-surface text-[#CD7F32] font-semibold text-xs flex items-center justify-center">
-                      {top3.employee.initials || top3.employee.name.slice(0, 2)}
-                    </div>
-                  )}
-                </div>
-                <div className="absolute -bottom-2 px-1.5 py-0.2 rounded-full bg-[#CD7F32] text-white font-bold text-[11px] shadow uppercase">
-                  TOP 3
-                </div>
-              </div>
-
-              <h4 className="font-bold text-white text-xs mt-1.5 truncate max-w-[90px]">
-                {top3.employee.name.split(' ')[0]}
-              </h4>
-              <span className="text-xs text-slate-400 truncate max-w-[85px] block">
-                {top3.employee.role?.split(' ')[0] || 'Criativo'}
-              </span>
-
-              <div className="mt-2 pt-1.5 border-t border-white/5 w-full">
-                <div className="text-xs font-semibold text-white">
-                  {top3.completed} <span className="font-medium text-slate-400 text-[11px]">feitas</span>
-                </div>
-                <div className="text-xs text-emerald-400 font-bold">
-                  {top3.rate}%
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="w-full h-32 bg-surface rounded-2xl flex items-center justify-center text-xs text-slate-500">
-              -
-            </div>
-          )}
-        </div>
+      {/* Pódio dos 3 primeiros */}
+      <div className="mt-5 grid grid-cols-3 gap-3 items-end">
+        {renderPodium(top2, 2)}
+        {renderPodium(top1, 1)}
+        {renderPodium(top3, 3)}
       </div>
 
-      {/* ========================================================================= */}
-      {/* 📋 LISTA DO 4º LUGAR EM DIANTE                                            */}
-      {/* ========================================================================= */}
+      {/* Do 4º lugar em diante */}
       {others.length > 0 && (
-        <div className="pt-3 border-t border-line relative z-10 space-y-2">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Classificação ({rankingList.length})
-            </span>
-          </div>
+        <div className="mt-5">
+          <SectionLabel>Classificação ({rankingList.length})</SectionLabel>
 
-          <div className="space-y-1">
+          <div className="mt-1">
             {visibleOthers.map((item, idx) => {
               const rankPos = idx + 4;
 
               return (
                 <div
                   key={item.employee.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => onSelectEmployee && onSelectEmployee(item.employee)}
-                  className="flex items-center justify-between py-2.5 px-3 -mx-3 rounded-xl hover:bg-white/[0.03] transition-colors cursor-pointer group"
+                  onKeyDown={(e) => {
+                    if ((e.key === 'Enter' || e.key === ' ') && onSelectEmployee) {
+                      e.preventDefault();
+                      onSelectEmployee(item.employee);
+                    }
+                  }}
+                  className="group flex items-center justify-between gap-3 py-3 cursor-pointer"
                 >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <span className="w-6 text-slate-400 font-bold text-xs flex items-center justify-center shrink-0">
-                      #{rankPos}
-                    </span>
-                    <div className="w-8 h-8 rounded-full bg-line overflow-hidden shrink-0 flex items-center justify-center font-bold text-[11px] text-brand">
-                      {item.employee.avatarUrl ? (
-                        <img
-                          src={item.employee.avatarUrl}
-                          alt={item.employee.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        item.employee.initials || item.employee.name.slice(0, 2)
-                      )}
-                    </div>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-7 text-[13px] leading-[19px] text-fg-subtle shrink-0">#{rankPos}</span>
+                    {renderAvatar(item.employee, 'w-6 h-6', 'text-[10px]')}
                     <div className="min-w-0">
-                      <div className="font-bold text-white text-sm truncate max-w-[120px] group-hover:text-brand transition-colors">
+                      <div className="text-sm leading-[21px] font-semibold text-white truncate group-hover:text-brand transition-colors">
                         {item.employee.name}
                       </div>
-                      <div className="text-xs text-slate-400 truncate max-w-[110px]">
+                      <div className="text-xs leading-[17px] text-fg-muted truncate">
                         {item.employee.role || 'Criativo'}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 shrink-0 pr-1">
-                    <span className="text-slate-300 font-medium text-xs">
+                  <div className="flex items-center gap-4 shrink-0">
+                    <span className="text-[13px] leading-[19px] text-white whitespace-nowrap">
                       {item.completed} entregas
                     </span>
-                    <span className="text-xs font-bold text-emerald-400 w-8 text-right">
-                      {item.rate}%
-                    </span>
+                    <span className="text-[13px] leading-[19px] text-fg-muted w-8 text-right">{item.rate}%</span>
                   </div>
                 </div>
               );
             })}
           </div>
 
-          {/* Botão Ver Mais / Ver Menos no Ranking */}
+          {/* Ver mais / menos no ranking */}
           {others.length > 3 && (
             <button
               type="button"
               onClick={() => setIsExpanded(!isExpanded)}
-              className="w-full py-1.5 text-center text-xs font-bold text-brand hover:text-pink-400 transition-colors flex items-center justify-center gap-1 cursor-pointer pt-1"
+              className="mt-2 text-sm font-medium text-brand hover:brightness-125 transition cursor-pointer"
             >
-              <span>{isExpanded ? 'Mostrar menos' : `Ver mais (+${others.length - 3})`}</span>
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+              {isExpanded ? 'Mostrar menos' : `Ver mais (+${others.length - 3})`}
             </button>
           )}
         </div>
       )}
-    </div>
+    </Panel>
   );
 };

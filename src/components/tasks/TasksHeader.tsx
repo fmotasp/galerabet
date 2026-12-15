@@ -1,5 +1,6 @@
 import React from 'react';
-import { Kanban, List, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { PageHeader, Segmented, Button } from '../ui';
 
 export interface TasksHeaderProps {
   viewMode: 'kanban' | 'list';
@@ -7,57 +8,50 @@ export interface TasksHeaderProps {
   onNewTask: () => void;
 }
 
+const VIEW_OPTIONS: Array<{ value: 'kanban' | 'list'; label: string }> = [
+  { value: 'kanban', label: 'Quadro' },
+  { value: 'list', label: 'Lista' },
+];
+
 export const TasksHeader: React.FC<TasksHeaderProps> = React.memo(({
   viewMode,
   onViewModeChange,
   onNewTask,
 }) => {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h1 className="text-3xl font-semibold text-white tracking-tight">Tarefas</h1>
-      </div>
-
-      <div className="flex items-center gap-3">
-        <div role="group" aria-label="Modo de visualização" className="flex items-center p-1 bg-surface border border-line rounded-2xl">
-          {([
-            { mode: 'kanban', label: 'Quadro', Icon: Kanban },
-            { mode: 'list', label: 'Lista', Icon: List },
-          ] as const).map(({ mode, label, Icon }) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => onViewModeChange(mode)}
-              aria-pressed={viewMode === mode}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                viewMode === mode ? 'bg-raised text-white' : 'text-fg-muted hover:text-white'
-              }`}
+    <>
+      <PageHeader
+        title="Tarefas"
+        subtitle={viewMode === 'kanban' ? 'Quadro de demandas da equipe de criação' : 'Todas as demandas em lista'}
+        actions={
+          <>
+            <Segmented
+              ariaLabel="Modo de visualização"
+              options={VIEW_OPTIONS}
+              value={viewMode}
+              onChange={onViewModeChange}
+            />
+            <Button
+              id="btn-tasks-new-task"
+              onClick={onNewTask}
+              aria-label="Adicionar Nova Tarefa"
+              leftIcon={<Plus className="w-4 h-4" aria-hidden="true" />}
+              className="hidden sm:inline-flex"
             >
-              <Icon className="w-4 h-4" aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
-
-        <button
-          id="btn-tasks-new-task"
-          onClick={onNewTask}
-          aria-label="Adicionar Nova Tarefa"
-          className="hidden sm:flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-brand to-brand-alt hover:opacity-95 text-white rounded-2xl text-xs font-semibold shadow-md shadow-brand/25 transition-all active:scale-98 cursor-pointer"
-        >
-          <Plus className="w-4 h-4 stroke-[3]" />
-          <span>Nova Tarefa</span>
-        </button>
-      </div>
+              Nova Tarefa
+            </Button>
+          </>
+        }
+      />
       {/* Celular: o botão do cabeçalho some, então a ação principal vira um botão flutuante */}
       <button
         type="button"
         onClick={onNewTask}
         aria-label="Adicionar Nova Tarefa"
-        className="sm:hidden fixed bottom-20 right-4 z-40 w-14 h-14 rounded-full bg-gradient-to-r from-brand to-brand-alt text-white shadow-lg shadow-brand/30 flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+        className="sm:hidden fixed bottom-20 right-4 z-40 w-14 h-14 rounded-full bg-brand-gradient text-white shadow-lg flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
       >
-        <Plus className="w-6 h-6 stroke-[3]" aria-hidden="true" />
+        <Plus className="w-6 h-6" aria-hidden="true" />
       </button>
-    </div>
+    </>
   );
 });

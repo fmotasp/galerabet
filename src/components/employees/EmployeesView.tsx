@@ -116,7 +116,7 @@ export const EmployeesView: React.FC = () => {
     const total = relevantTasks.length;
     const completed = relevantTasks.filter((t) => {
       const s = (t.status || '').toLowerCase();
-      return s === 'done' || s.includes('concl') || s.includes('finaliz') || s.includes('postad');
+      return s === 'done' || s.includes('concl') || s.includes('finaliz') || s.includes('postad') || s.includes('arquiv');
     }).length;
     const inProgress = relevantTasks.filter((t) => {
       const s = (t.status || '').toLowerCase();
@@ -134,7 +134,7 @@ export const EmployeesView: React.FC = () => {
     if (empTasks.length === 0) return 0;
     const completed = empTasks.filter((t) => {
       const s = (t.status || '').toLowerCase();
-      return s === 'done' || s.includes('concl') || s.includes('finaliz') || s.includes('postad');
+      return s === 'done' || s.includes('concl') || s.includes('finaliz') || s.includes('postad') || s.includes('arquiv');
     }).length;
     return Math.round((completed / empTasks.length) * 100);
   };
@@ -181,7 +181,7 @@ export const EmployeesView: React.FC = () => {
                 >
                   <span>Todos ({employees.length})</span>
                   {activeTab === 'all' && (
-                    <span className="absolute bottom-[-9px] left-0 right-0 h-0.5 bg-brand rounded-full" />
+                    <span className="absolute bottom-[-9px] left-0 right-0 h-0.5 bg-brand-gradient rounded-full" />
                   )}
                 </button>
 
@@ -193,7 +193,7 @@ export const EmployeesView: React.FC = () => {
                 >
                   <span>Organização / Departamentos</span>
                   {activeTab === 'organization' && (
-                    <span className="absolute bottom-[-9px] left-0 right-0 h-0.5 bg-brand rounded-full" />
+                    <span className="absolute bottom-[-9px] left-0 right-0 h-0.5 bg-brand-gradient rounded-full" />
                   )}
                 </button>
               </div>
@@ -300,7 +300,7 @@ export const EmployeesView: React.FC = () => {
                   onClick={() => setViewMode('grid')}
                   className={`p-1.5 rounded-lg transition-all cursor-pointer ${
                     viewMode === 'grid'
-                      ? 'bg-gradient-to-r from-brand to-brand-alt text-white shadow-sm'
+                      ? 'bg-gradient-to-r from-brand-alt to-brand text-white shadow-sm'
                       : 'text-slate-400 hover:text-white'
                   }`}
                   title="Visualização em Grade"
@@ -312,7 +312,7 @@ export const EmployeesView: React.FC = () => {
                   onClick={() => setViewMode('list')}
                   className={`p-1.5 rounded-lg transition-all cursor-pointer ${
                     viewMode === 'list'
-                      ? 'bg-gradient-to-r from-brand to-brand-alt text-white shadow-sm'
+                      ? 'bg-gradient-to-r from-brand-alt to-brand text-white shadow-sm'
                       : 'text-slate-400 hover:text-white'
                   }`}
                   title="Visualização em Lista"
@@ -427,7 +427,7 @@ export const EmployeesView: React.FC = () => {
                               <div
                                 key={sIdx}
                                 className={`h-1.5 rounded-full flex-1 transition-all ${
-                                  isFilled ? 'bg-brand' : 'bg-slate-800'
+                                  isFilled ? 'bg-brand-gradient' : 'bg-slate-800'
                                 }`}
                               />
                             );
@@ -495,7 +495,7 @@ export const EmployeesView: React.FC = () => {
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2">
                             <div className="w-20 h-2 bg-slate-800 rounded-full overflow-hidden">
-                              <div className="h-full bg-brand rounded-full" style={{ width: `${efficiency}%` }} />
+                              <div className="h-full bg-brand-gradient rounded-full" style={{ width: `${efficiency}%` }} />
                             </div>
                             <span className="font-bold text-xs">{efficiency}%</span>
                           </div>

@@ -1,6 +1,7 @@
-import React, { useRef } from 'react';
-import { Image as ImageIcon, Loader2, Trash2, Folder, ExternalLink } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Image as ImageIcon, Loader2, Trash2, Folder, Plus, UploadCloud } from 'lucide-react';
 import { TaskReferenceImage } from '../types';
+import { collectDroppedFiles } from '../../../../lib/droppedFiles';
 
 export const TaskReferenceImagesSection: React.FC<{
   referenceImages: TaskReferenceImage[];
@@ -9,9 +10,11 @@ export const TaskReferenceImagesSection: React.FC<{
   deletingFileIds: string[];
   driveFolderId?: string;
   driveFolderUrl?: string;
-  onFileUpload: (file: File) => Promise<void>;
+  onFilesUpload: (files: File[]) => Promise<void>;
   onDeleteReference: (refId: string) => Promise<void>;
   onPreview: (ref: { name: string; url: string }) => void;
+  /** Mostra o link "Pasta no Drive" dentro da área de envio (a página única mostra no título da seção). */
+  showDriveButton?: boolean;
 }> = ({
   referenceImages,
   isUploadingReference,
@@ -19,172 +22,207 @@ export const TaskReferenceImagesSection: React.FC<{
   deletingFileIds,
   driveFolderId,
   driveFolderUrl,
-  onFileUpload,
+  onFilesUpload,
   onDeleteReference,
   onPreview,
+  showDriveButton = true,
 }) => {
   const referenceFileInputRef = useRef<HTMLInputElement>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
+  // Arrastar imagens (do computador, do navegador ou de outro app) direto para as referências
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = isUploadingReference ? 'none' : 'copy';
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDragging(false);
+  };
+
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (isUploadingReference) return;
+    const files = await collectDroppedFiles(e.dataTransfer);
+    if (files.length > 0) await onFilesUpload(files);
+  };
+
+  // Ctrl/Cmd + V com uma imagem copiada (print, imagem do navegador) também vira referência
+  const handlePaste = async (e: React.ClipboardEvent<HTMLDivElement>) => {
+    if (isUploadingReference) return;
+    const files: File[] = [];
+    for (let i = 0; i < e.clipboardData.files.length; i++) {
+      const f = e.clipboardData.files.item(i);
+      if (f && f.type.startsWith('image/')) files.push(f);
+    }
+    if (files.length === 0) return;
+    e.preventDefault();
+    const named = files.map((f, i) =>
+      f.name && f.name !== 'image.png'
+        ? f
+        : new File([f], `referencia-colada-${Date.now()}${files.length > 1 ? `-${i + 1}` : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type })
+    );
+    await onFilesUpload(named);
+  };
 
   return (
-    <div className="space-y-2 flex-1 flex flex-col min-w-0">
-      <div className="flex items-center justify-between">
-        <label className="text-xs font-medium text-slate-200 flex items-center gap-1.5">
-          <ImageIcon className="w-4 h-4 text-brand" />
-          <span>Imagem de Referência (Briefing)</span>
-        </label>
-        <span className="text-xs text-slate-400 font-medium">
-          {referenceImages.length} {referenceImages.length === 1 ? 'referência' : 'referências'}
-        </span>
-      </div>
+    <div
+      className="flex flex-col gap-3 min-w-0"
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      onPaste={handlePaste}
+    >
+      {/* Hidden File Input */}
+      <input
+        type="file"
+        ref={referenceFileInputRef}
+        accept="image/*"
+        multiple
+        disabled={isUploadingReference}
+        onChange={async (e) => {
+          const files = Array.from(e.target.files || []);
+          e.target.value = '';
+          if (files.length === 0) return;
+          await onFilesUpload(files);
+        }}
+        className="hidden"
+      />
 
-      <div className="p-4 bg-raised border border-line rounded-2xl space-y-3 flex-1 flex flex-col">
-        {/* Hidden File Input */}
-        <input
-          type="file"
-          ref={referenceFileInputRef}
-          accept="image/*"
-          disabled={isUploadingReference}
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            await onFileUpload(file);
-            e.target.value = '';
-          }}
-          className="hidden"
-        />
-
-        {/* Upload Trigger Area */}
-        <div
-          onClick={() => {
-            if (!isUploadingReference) {
-              referenceFileInputRef.current?.click();
-            }
-          }}
-          className={`border border-dashed rounded-xl p-4 text-center transition-all group flex-1 flex flex-col items-center justify-center min-h-[140px] ${
-            isUploadingReference
-              ? 'border-brand bg-brand/10 cursor-not-allowed'
-              : 'border-[#444444] hover:border-line-hover bg-canvas/60 hover:bg-field cursor-pointer'
-          }`}
-        >
-        {isUploadingReference ? (
-          <div className="flex flex-col items-center justify-center gap-2 text-slate-300 py-1">
-            <Loader2 className="w-7 h-7 text-brand animate-spin" />
-            <div className="space-y-0.5">
-              <span className="text-xs font-bold text-white block">
-                Carregando arquivo de referência...
-              </span>
-              <span className="text-xs text-brand font-medium truncate max-w-[280px] block">
-                {uploadingReferenceName || 'Enviando imagem...'}
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center gap-1.5 text-slate-400">
-            <ImageIcon className="w-6 h-6 text-brand group-hover:scale-110 transition-transform" />
-            <span className="text-xs font-bold text-brand">
-              Clique para anexar uma imagem de referência
-            </span>
-            <span className="text-xs text-slate-400">
-              PNG, JPG, WEBP, GIF (use esta área para referências visuais e a aba Anexos para artes prontas)
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Reference Images List + Loading placeholder if uploading */}
+      {/* Miniaturas + bloco "+" para adicionar */}
       {(referenceImages.length > 0 || isUploadingReference) && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          {/* Card de carregamento em tempo real */}
-          {isUploadingReference && (
-            <div className="relative bg-canvas border-2 border-dashed border-brand rounded-xl p-2.5 flex items-center gap-3 shadow-sm overflow-hidden animate-pulse">
-              <div className="w-14 h-14 shrink-0 rounded-lg bg-brand/20 flex items-center justify-center">
-                <Loader2 className="w-6 h-6 text-brand animate-spin" />
-              </div>
-              <div className="flex-1 min-w-0 pr-2">
-                <span className="text-xs font-bold text-white truncate block">
-                  {uploadingReferenceName || 'Carregando arquivo...'}
-                </span>
-                <span className="text-[11px] text-brand font-medium flex items-center gap-1 mt-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-brand animate-ping" />
-                  Processando e salvando imagem...
-                </span>
-              </div>
-            </div>
-          )}
-
+        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
           {referenceImages.map((refImg) => {
             const displayImgSrc =
               refImg.url ||
               (refImg.driveFileId
                 ? `https://drive.google.com/thumbnail?id=${refImg.driveFileId}&sz=w1000`
                 : '');
+            const deleting = deletingFileIds.includes(refImg.id);
 
             return (
               <div
                 key={refImg.id}
-                onClick={() => onPreview({ name: refImg.name, url: displayImgSrc })}
-                className="relative group bg-canvas border border-line rounded-xl p-2.5 flex items-center gap-3 shadow-2xs overflow-hidden hover:border-line-hover hover:shadow-md transition-all cursor-pointer"
+                className={`group relative aspect-[4/3] rounded-xl overflow-hidden bg-panel transition-opacity ${deleting ? 'opacity-50' : ''}`}
               >
-                <div
-                  className="w-14 h-14 shrink-0 rounded-lg overflow-hidden border border-line bg-raised block group-hover:scale-105 transition-transform"
+                <button
+                  type="button"
+                  onClick={() => onPreview({ name: refImg.name, url: displayImgSrc })}
+                  className="absolute inset-0 w-full h-full cursor-zoom-in"
+                  title={`${refImg.name} · clique para ampliar`}
+                  aria-label={`Ampliar ${refImg.name}`}
                 >
-                  <img
-                    src={displayImgSrc}
-                    alt={refImg.name}
-                    className="w-full h-full object-cover"
-                    onError={(e) => {
-                      if (refImg.driveFileId && !e.currentTarget.src.includes('drive.google.com/thumbnail')) {
-                        e.currentTarget.src = `https://drive.google.com/thumbnail?id=${refImg.driveFileId}&sz=w1000`;
-                      }
-                    }}
-                  />
-                </div>
-                <div className="flex-1 min-w-0 pr-6">
-                  <span
-                    className="text-xs font-bold text-slate-200 truncate block group-hover:text-brand transition-colors"
-                    title={refImg.name}
-                  >
-                    {refImg.name}
-                  </span>
-                  <span className="text-[11px] text-slate-400 block mt-0.5">
-                    {refImg.date || 'Referência'} • Clique para ampliar
-                  </span>
-                </div>
-                <button aria-label="Excluir imagem de referência"
+                  {displayImgSrc ? (
+                    <img
+                      src={displayImgSrc}
+                      alt={refImg.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      onError={(e) => {
+                        if (refImg.driveFileId && !e.currentTarget.src.includes('drive.google.com/thumbnail')) {
+                          e.currentTarget.src = `https://drive.google.com/thumbnail?id=${refImg.driveFileId}&sz=w1000`;
+                        }
+                      }}
+                    />
+                  ) : (
+                    <span className="w-full h-full flex items-center justify-center text-fg-muted">
+                      <ImageIcon className="w-5 h-5" />
+                    </span>
+                  )}
+                </button>
+                <span className="pointer-events-none absolute left-1.5 bottom-1.5 max-w-[calc(100%-12px)] truncate rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white">
+                  {refImg.name}
+                </span>
+                <button
+                  aria-label={`Excluir referência ${refImg.name}`}
                   type="button"
                   onClick={async (e) => {
                     e.stopPropagation();
-                    if (deletingFileIds.includes(refImg.id)) return;
+                    if (deleting) return;
                     await onDeleteReference(refImg.id);
                   }}
-                  className="absolute top-2 right-2 p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors z-10 disabled:opacity-50"
-                  disabled={deletingFileIds.includes(refImg.id)}
+                  disabled={deleting}
+                  className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/60 flex items-center justify-center text-white hover:bg-danger transition-all cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100 disabled:opacity-50"
+                  title="Excluir imagem de referência"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
             );
           })}
+
+          {isUploadingReference ? (
+            <div className="aspect-[4/3] rounded-xl bg-brand-soft flex flex-col items-center justify-center gap-1.5 px-2 text-center animate-pulse">
+              <Loader2 className="w-5 h-5 text-brand animate-spin" />
+              <span className="text-[11px] text-white truncate max-w-full">{uploadingReferenceName || 'Enviando...'}</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => referenceFileInputRef.current?.click()}
+              aria-label="Adicionar imagens de referência"
+              title="Adicionar imagens de referência"
+              className="aspect-[4/3] rounded-xl border-[1.5px] [border-style:dashed] !border-line-strong flex items-center justify-center text-fg-muted hover:text-white hover:!border-brand transition-colors cursor-pointer"
+            >
+              <Plus className="w-5 h-5" />
+            </button>
+          )}
         </div>
       )}
 
-      {/* Google Drive Direct Folder Link */}
-      {(driveFolderUrl || driveFolderId) && (
-        <div className="pt-2">
+      {/* Área de envio: clicar, arrastar ou colar */}
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label="Adicionar imagens de referência: clique, arraste ou cole"
+        onClick={() => {
+          if (!isUploadingReference) referenceFileInputRef.current?.click();
+        }}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if ((e.key === 'Enter' || e.key === ' ') && !isUploadingReference) {
+            e.preventDefault();
+            referenceFileInputRef.current?.click();
+          }
+        }}
+        className={`rounded-2xl border-[1.5px] [border-style:dashed] px-5 py-6 flex flex-col items-center justify-center gap-2 text-center transition-all ${
+          isUploadingReference
+            ? '!border-line-strong cursor-not-allowed opacity-70'
+            : isDragging
+              ? '!border-brand bg-brand-soft cursor-copy'
+              : '!border-line-strong hover:!border-brand cursor-pointer'
+        }`}
+      >
+        <span className="w-10 h-10 rounded-full bg-panel flex items-center justify-center text-white">
+          {isUploadingReference ? <Loader2 className="w-5 h-5 animate-spin text-brand" /> : <UploadCloud className="w-5 h-5" />}
+        </span>
+        <p className="text-sm font-semibold text-white">
+          {isUploadingReference
+            ? `Enviando ${uploadingReferenceName || 'imagem'}...`
+            : isDragging
+              ? 'Solte as imagens aqui'
+              : 'Arraste imagens ou pastas aqui'}
+        </p>
+        <p className="text-xs text-fg-muted">
+          ou clique para escolher · cole com Ctrl/Cmd + V · PNG, JPG, WEBP, GIF · salva no Google Drive
+        </p>
+        {showDriveButton && (driveFolderUrl || driveFolderId) && (
           <a
             href={driveFolderUrl || `https://drive.google.com/drive/folders/${driveFolderId}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full p-3 rounded-xl bg-surface border border-line hover:border-line-hover text-slate-200 hover:text-white font-bold text-xs flex items-center justify-between transition-colors group"
+            onClick={(e) => e.stopPropagation()}
+            className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
           >
-            <div className="flex items-center gap-2">
-              <Folder className="w-4 h-4 text-brand group-hover:scale-110 transition-transform" />
-              <span>Abrir Pasta da Demanda no Google Drive</span>
-            </div>
-            <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-white" />
+            <Folder className="w-3.5 h-3.5" />
+            Pasta no Drive
           </a>
-        </div>
-      )}
+        )}
       </div>
     </div>
   );

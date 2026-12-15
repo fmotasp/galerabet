@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Task, Employee, Project, Sprint, TaskMember, SpineStatusConfig, TaskAttachment, TaskComment, TaskStatus, TaskChecklistItem, TaskActivityItem } from '../../../../types';
 import {
   listTaskBriefingFiles,
@@ -12,6 +12,16 @@ import { supabase } from '../../../../lib/supabase';
 import { createNotifications } from '../../../../lib/notificationsService';
 import { decodeTaskDescriptionWithChecklist } from '../../../../lib/taskUtils';
 import { confirmDialog } from '../../../../lib/dialogs';
+import { findMentionedPeople } from '../../../../lib/mentions';
+import {
+  clearTaskDraft,
+  forgetOpenTask,
+  loadTaskDraft,
+  rememberOpenTask,
+  resolveTaskDraft,
+  saveTaskDraft,
+  type TaskTextValues,
+} from '../../../../lib/taskDrafts';
 
 export const useTaskModalForm = ({
   isOpen,
@@ -36,7 +46,7 @@ export const useTaskModalForm = ({
   currentSprint: Sprint | null;
   spineStatuses: SpineStatusConfig[];
   currentUser: any;
-  addTask: (task: any) => Promise<void> | void;
+  addTask: (task: any) => Promise<unknown> | void;
   updateTask: (id: string, updates: any) => Promise<void> | void;
   moveTaskStatus?: (id: string, newStatus: TaskStatus) => Promise<void> | void;
   setIsNewTaskModalOpen: (open: boolean) => void;
@@ -108,6 +118,10 @@ export const useTaskModalForm = ({
   const [currentDriveFolderUrl, setCurrentDriveFolderUrl] = useState<string>('');
 
   const [referenceImages, setReferenceImages] = useState<TaskReferenceImage[]>([]);
+  const referenceImagesRef = useRef<TaskReferenceImage[]>([]);
+  useEffect(() => {
+    referenceImagesRef.current = referenceImages;
+  }, [referenceImages]);
   const [isUploadingReference, setIsUploadingReference] = useState(false);
   const [uploadingReferenceName, setUploadingReferenceName] = useState('');
   const [previewingReference, setPreviewingReference] = useState<{ name: string; url: string } | null>(null);
@@ -160,6 +174,7 @@ export const useTaskModalForm = ({
   };
 
   const handleClose = () => {
+    forgetOpenTask();
     setIsNewTaskModalOpen(false);
     setEditingTask(null);
     setActiveDrawerTab('details');
@@ -537,7 +552,7 @@ export const useTaskModalForm = ({
         (a) => a.type === 'created' || (a.description && a.description.toLowerCase().includes('criada'))
       );
       
-      const creationDate = editingTask.createdAt || editingTask.created_at;
+      const creationDate = editingTask.createdAt || (editingTask as Task & { created_at?: string }).created_at;
       const cTs = safeParseTimestamp(creationDate, Date.now());
 
       let creatorName = createdLog?.user;
@@ -578,6 +593,29 @@ export const useTaskModalForm = ({
   const prevEditingTaskIdRef = useRef<string | null>(null);
   const isStatusDirtyRef = useRef(false);
   const isMembersDirtyRef = useRef(false);
+  // Texto salvo da tarefa aberta (base do rascunho). null = ainda carregando: não grava rascunho.
+  const draftBaseRef = useRef<TaskTextValues | null>(null);
+  // Descrição mostrada antes do carregamento completo; se o usuário já digitou, o carregamento não apaga
+  const initialDescriptionRef = useRef('');
+
+  // Devolve ao formulário o que foi digitado e não salvo (página atualizada, aba fechada, app reaberto)
+  const applyTaskDraft = (taskId: string | null, base: TaskTextValues) => {
+    const draft = loadTaskDraft(taskId);
+    const restored = resolveTaskDraft(draft, base);
+    draftBaseRef.current = base;
+    if (!restored) {
+      if (draft) clearTaskDraft(taskId);
+      return;
+    }
+    setFormData((prev) => ({
+      ...prev,
+      ...(restored.title !== undefined ? { title: restored.title } : {}),
+      ...(restored.description !== undefined ? { description: restored.description } : {}),
+    }));
+    if (restored.description !== undefined) setIsEditingDescription(true);
+    if (restored.comment) setNewCommentText(restored.comment);
+    addToast('Rascunho recuperado ✍️', 'O texto que você digitou e não salvou voltou para a tarefa.', 'info');
+  };
 
   useEffect(() => {
     const justOpened = isOpen && !prevIsOpenRef.current;
@@ -586,7 +624,11 @@ export const useTaskModalForm = ({
     if (justOpened || taskChanged) {
       isStatusDirtyRef.current = false;
       isMembersDirtyRef.current = false;
+      draftBaseRef.current = null;
+      setNewCommentText('');
       if (editingTask) {
+        rememberOpenTask(editingTask.id);
+        initialDescriptionRef.current = editingTask.description || '';
         const hasPriority = editingTask.labels?.some(l => l.name.toUpperCase().trim() === 'PRIORIDADE') || false;
         
         setFormData({
@@ -659,11 +701,15 @@ export const useTaskModalForm = ({
         setAttachments(editingTask.attachments || []);
 
         // Lazy load dos campos pesados que foram omitidos no Kanban para economizar tráfego
+        const openedTaskId = editingTask.id;
+        const openedTitle = editingTask.title || '';
         if (editingTask.id) {
-          supabase.from('tasks')
-            .select('description, attachments, reference_images, comments, activity_log, checklists')
-            .eq('id', editingTask.id)
-            .single()
+          Promise.resolve(
+            supabase.from('tasks')
+              .select('description, attachments, reference_images, comments, activity_log, checklists')
+              .eq('id', editingTask.id)
+              .single()
+          )
             .then(({ data, error }) => {
               if (data && !error) {
                 const rawDesc = data.description || '';
@@ -675,7 +721,7 @@ export const useTaskModalForm = ({
                 if (!checks || checks.length === 0) checks = decodedChecks;
                 const logs = typeof data.activity_log === 'string' ? JSON.parse(data.activity_log) : (data.activity_log || []);
 
-                setFormData(prev => ({ ...prev, description: desc }));
+                setFormData(prev => (prev.description === initialDescriptionRef.current ? { ...prev, description: desc } : prev));
                 setIsEditingDescription(!desc);
                 setAttachments(atts);
                 setReferenceImages(refs);
@@ -691,9 +737,16 @@ export const useTaskModalForm = ({
                   checklists: checks,
                   activityLog: logs
                 } : null);
+                if (prevEditingTaskIdRef.current === openedTaskId) applyTaskDraft(openedTaskId, { title: openedTitle, description: desc });
+              } else if (prevEditingTaskIdRef.current === openedTaskId) {
+                applyTaskDraft(openedTaskId, { title: openedTitle, description: initialDescriptionRef.current });
               }
             })
-            .catch(() => {});
+            .catch(() => {
+              if (prevEditingTaskIdRef.current === openedTaskId) {
+                applyTaskDraft(openedTaskId, { title: openedTitle, description: initialDescriptionRef.current });
+              }
+            });
         }
 
         const folderId = editingTask.driveFolderId;
@@ -794,12 +847,24 @@ export const useTaskModalForm = ({
         setComments([]);
         setChecklists([]);
         setAttachments([]);
+        rememberOpenTask(null);
+        applyTaskDraft(null, { title: '', description: DEFAULT_TASK_DESCRIPTION });
       }
     }
 
     prevIsOpenRef.current = isOpen;
     prevEditingTaskIdRef.current = editingTask?.id || null;
   }, [isOpen, editingTask?.id]);
+
+  // Grava o rascunho a cada alteração de título, descrição ou comentário ainda não salvos
+  useEffect(() => {
+    if (!isOpen || !draftBaseRef.current) return;
+    saveTaskDraft(
+      editingTask?.id || null,
+      { title: formData.title, description: formData.description, comment: newCommentText },
+      draftBaseRef.current
+    );
+  }, [isOpen, editingTask?.id, formData.title, formData.description, newCommentText]);
 
   // Sincroniza o status do formulário se a tarefa for alterada externamente (ex: Realtime/Kanban) sem sujar o form
   useEffect(() => {
@@ -816,7 +881,7 @@ export const useTaskModalForm = ({
       e.preventDefault();
       e.stopPropagation();
     }
-    if (!editingTask || !newCommentText.trim()) return;
+    if (!editingTask || !newCommentText.trim() || isPostingComment) return;
 
     setIsPostingComment(true);
     const actor = getCurrentActor();
@@ -841,28 +906,48 @@ export const useTaskModalForm = ({
     };
     const nextActivityLog = [...(editingTask.activityLog || []), commentActivity];
 
-    await updateTask(editingTask.id, {
-      comments: nextComments,
-      activityLog: nextActivityLog,
-    });
-    setEditingTask((prev) => (prev ? { ...prev, comments: nextComments, activityLog: nextActivityLog } : null));
-    setNewCommentText('');
-    addToast('Comentário Adicionado', 'Seu comentário foi salvo.', 'success');
-    setIsPostingComment(false);
-
-    // Notificar membros da tarefa sobre o novo comentário
     try {
-      const actor = getCurrentActor();
-      const actorEmployeeId = currentUser?.employeeId || currentUser?.id || '';
+      await updateTask(editingTask.id, {
+        comments: nextComments,
+        activityLog: nextActivityLog,
+      });
+      setEditingTask((prev) => (prev ? { ...prev, comments: nextComments, activityLog: nextActivityLog } : null));
+      setNewCommentText('');
+      addToast('Comentário Adicionado', 'Seu comentário foi salvo.', 'success');
+    } finally {
+      setIsPostingComment(false);
+    }
+
+    // Notificações: quem foi mencionado (@Nome) recebe "te mencionou"; os demais membros, "comentou"
+    try {
+      const actorEmployeeId = currentUser?.employeeId || currentUser?.id || actor.id || '';
+      const mentionedIds = findMentionedPeople(newComment.text, employees)
+        .map((e) => e.id)
+        .filter((id) => id && id !== actorEmployeeId);
+      if (mentionedIds.length > 0) {
+        createNotifications({
+          recipientIds: mentionedIds,
+          actorId: actorEmployeeId,
+          actorName: actor.name,
+          actorInitials: actor.initials,
+          actorAvatarUrl: actor.avatarUrl || undefined,
+          type: 'task_mentioned',
+          taskId: editingTask.id,
+          taskTitle: editingTask.title,
+          detail: newComment.text.slice(0, 80),
+        });
+      }
+
       const memberIds = (editingTask.members || [])
         .map((m: any) => m.id)
-        .filter((mid: string) => mid && mid !== actorEmployeeId);
+        .filter((mid: string) => mid && mid !== actorEmployeeId && !mentionedIds.includes(mid));
       if (memberIds.length > 0) {
         createNotifications({
           recipientIds: memberIds,
           actorId: actorEmployeeId,
           actorName: actor.name,
           actorInitials: actor.initials,
+          actorAvatarUrl: actor.avatarUrl || undefined,
           type: 'task_comment_added',
           taskId: editingTask.id,
           taskTitle: editingTask.title,
@@ -929,78 +1014,98 @@ export const useTaskModalForm = ({
     }
   };
 
-  const handleUploadReferenceImage = async (file: File) => {
+  const readFileAsDataUrl = (file: File) =>
+    new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (event) => resolve((event.target?.result as string) || '');
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+
+  // Envia uma ou várias imagens de referência (clique, arrastar ou colar), uma de cada vez,
+  // sempre somando à lista mais recente (o ref evita perder imagens enviadas em sequência)
+  const handleUploadReferenceImages = async (files: File[]) => {
+    const images = files.filter(
+      (f) => f.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg|heic|avif)$/i.test(f.name)
+    );
+    if (images.length === 0) {
+      if (files.length > 0) {
+        addToast('Formato não suportado ⚠️', 'Referências aceitam apenas imagens (PNG, JPG, WEBP, GIF).', 'warning');
+      }
+      return;
+    }
+    if (images.length < files.length) {
+      addToast('Alguns arquivos foram ignorados', 'Somente imagens entram nas referências. Para outros arquivos use a aba Entrega.', 'info');
+    }
+
     setIsUploadingReference(true);
-    setUploadingReferenceName(file.name);
+    let driveFolderId = currentDriveFolderId || editingTask?.driveFolderId || '';
+    let driveFolderUrl = currentDriveFolderUrl || editingTask?.driveFolderUrl || '';
 
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      const dataUrl = event.target?.result as string;
-      if (!dataUrl) {
-        setIsUploadingReference(false);
-        setUploadingReferenceName('');
-        return;
-      }
+    try {
+      for (const file of images) {
+        setUploadingReferenceName(images.length > 1 ? `${file.name} (${images.indexOf(file) + 1}/${images.length})` : file.name);
+        const dataUrl = await readFileAsDataUrl(file);
+        if (!dataUrl) continue;
 
-      let driveFileId = '';
-      let driveFolderId = currentDriveFolderId || editingTask?.driveFolderId || '';
-      let driveFolderUrl = currentDriveFolderUrl || editingTask?.driveFolderUrl || '';
-
-      try {
-        const taskName = editingTask?.title || formData.title || `Demanda ${Date.now()}`;
-        if (!driveFolderId) {
-          addToast('Google Drive 📁', `Localizando / Criando pasta "${taskName}" no Drive...`, 'info');
-          const folderRes = await createDriveFolder(taskName);
-          if (folderRes) {
-            driveFolderId = folderRes.id;
-            driveFolderUrl = folderRes.webViewLink;
-            setCurrentDriveFolderId(driveFolderId);
-            setCurrentDriveFolderUrl(driveFolderUrl);
-            if (editingTask) {
-              updateTask(editingTask.id, {
-                driveFolderId,
-                driveFolderUrl,
-              });
+        let driveFileId = '';
+        try {
+          const taskName = editingTask?.title || formData.title || `Demanda ${Date.now()}`;
+          if (!driveFolderId) {
+            addToast('Google Drive 📁', `Localizando / Criando pasta "${taskName}" no Drive...`, 'info');
+            const folderRes = await createDriveFolder(taskName);
+            if (folderRes) {
+              driveFolderId = folderRes.id;
+              driveFolderUrl = folderRes.webViewLink;
+              setCurrentDriveFolderId(driveFolderId);
+              setCurrentDriveFolderUrl(driveFolderUrl);
+              if (editingTask) {
+                updateTask(editingTask.id, { driveFolderId, driveFolderUrl });
+              }
+              addToast('Pasta Única no Drive ✅', 'Vinculada à pasta da demanda.', 'success');
             }
-            addToast('Pasta Única no Drive ✅', 'Vinculada à pasta da demanda.', 'success');
           }
+
+          if (driveFolderId) {
+            const upRes = await uploadFileToDrive(file, driveFolderId, 'reference');
+            if (upRes && upRes.id) driveFileId = upRes.id;
+          }
+        } catch (err) {
+          console.warn('Drive upload error:', err);
         }
 
-        if (driveFolderId) {
-          const upRes = await uploadFileToDrive(file, driveFolderId, 'reference');
-          if (upRes && upRes.id) {
-            driveFileId = upRes.id;
-          }
+        const newRef: TaskReferenceImage = {
+          id: `ref-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: file.name,
+          url: driveFileId ? `https://drive.google.com/thumbnail?id=${driveFileId}&sz=w1000` : dataUrl,
+          date: new Date().toLocaleDateString('pt-BR'),
+          driveFileId,
+        };
+
+        const nextRefs = [...referenceImagesRef.current, newRef];
+        referenceImagesRef.current = nextRefs;
+        setReferenceImages(nextRefs);
+
+        if (editingTask) {
+          await updateTask(editingTask.id, {
+            referenceImages: nextRefs,
+            coverImageUrl: editingTask.coverImageUrl || nextRefs[0].url,
+          });
         }
-      } catch (err) {
-        console.warn('Drive upload error:', err);
       }
 
-      const newRef: TaskReferenceImage = {
-        id: `ref-${Date.now()}`,
-        name: file.name,
-        url: driveFileId ? `https://drive.google.com/thumbnail?id=${driveFileId}&sz=w1000` : dataUrl,
-        date: new Date().toLocaleDateString('pt-BR'),
-        driveFileId,
-      };
-
-      const nextRefs = [...referenceImages, newRef];
-      setReferenceImages(nextRefs);
-
-      if (editingTask) {
-        await updateTask(editingTask.id, {
-          referenceImages: nextRefs,
-          coverImageUrl: editingTask.coverImageUrl || newRef.url,
-        });
-      }
-
-      addToast('Referência Adicionada! 🖼️', `"${file.name}" anexada à demanda com sucesso.`, 'success');
+      addToast(
+        images.length > 1 ? `${images.length} Referências Adicionadas! 🖼️` : 'Referência Adicionada! 🖼️',
+        images.length > 1 ? 'Imagens anexadas à demanda com sucesso.' : `"${images[0].name}" anexada à demanda com sucesso.`,
+        'success'
+      );
+    } finally {
       setIsUploadingReference(false);
       setUploadingReferenceName('');
-    };
-
-    reader.readAsDataURL(file);
+    }
   };
+
+  const handleUploadReferenceImage = (file: File) => handleUploadReferenceImages([file]);
 
   const handleDeleteReferenceImage = async (refId: string) => {
     const targetRef = referenceImages.find((r) => r.id === refId);
@@ -1102,6 +1207,7 @@ export const useTaskModalForm = ({
       await addTask(taskPayload);
     }
 
+    clearTaskDraft(editingTask?.id || null);
     handleClose();
   };
 
@@ -1150,6 +1256,7 @@ export const useTaskModalForm = ({
     handleToggleChecklistItem,
     handleDeleteChecklistItem,
     handleUploadReferenceImage,
+    handleUploadReferenceImages,
     handleDeleteReferenceImage,
     handleSubmit,
     handleStatusChange: () => {

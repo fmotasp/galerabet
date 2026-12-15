@@ -380,7 +380,7 @@ export const EmployeeDetailModal: React.FC = () => {
                             : isTaskOverdue(t)
                             ? 'bg-rose-500'
                             : t.status === 'in_progress'
-                            ? 'bg-brand'
+                            ? 'bg-brand-gradient'
                             : 'bg-slate-500'
                         }`}
                       />

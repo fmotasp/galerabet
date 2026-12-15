@@ -1,8 +1,14 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { FileImage, Download, Search, HardDrive } from 'lucide-react';
+import { FileImage, Download, Search, HardDrive, MoreHorizontal, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { EmptyState } from '../ui/EmptyState';
+import { PageHeader, Pill } from '../ui';
+
+// Imagem que não carregou: quadro escuro com o ícone de imagem, como no Figma
+// (o antigo /placeholder-image.png não existe em public/).
+const IMAGE_PLACEHOLDER =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Crect width='400' height='300' fill='%23181818'/%3E%3Cg transform='translate(186 136)' fill='none' stroke='%23707070' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1' y='1' width='26' height='26' rx='4'/%3E%3Ccircle cx='9.5' cy='9.5' r='2.5'/%3E%3Cpath d='m27 18-6-6L5 27'/%3E%3C/g%3E%3C/svg%3E";
 
 export const FilesView: React.FC = () => {
   const { registeredClients } = useApp();
@@ -11,6 +17,16 @@ export const FilesView: React.FC = () => {
   const [deliveredFiles, setDeliveredFiles] = useState<any[]>([]);
   const [selectedProject, setSelectedProject] = useState<string>('all');
   const [expandedFile, setExpandedFile] = useState<any>(null);
+
+  // Esc fecha a visualização ampliada, como nos demais modais
+  useEffect(() => {
+    if (!expandedFile) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpandedFile(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [expandedFile]);
 
   useEffect(() => {
     const fetchFiles = async () => {
@@ -183,127 +199,127 @@ export const FilesView: React.FC = () => {
     return filtered;
   }, [deliveredFiles, search, selectedProject]);
 
-  return (
-    <div className="flex-1 flex flex-col h-full bg-[#0A0A0A] overflow-hidden">
-      {/* Header */}
-      <div className="shrink-0 p-6 sm:p-8 pb-4 border-b border-line">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-white uppercase tracking-wider font-condensed">
-              ARQUIVOS ENTREGUES
-            </h1>
-            <p className="text-sm text-fg-muted mt-1">
-              Prévias das imagens finais (estilo mosaico).
-            </p>
-          </div>
-        </div>
+  const fileType = (file: any) => {
+    const name: string = file.name || '';
+    const dot = name.lastIndexOf('.');
+    if (dot > 0 && dot < name.length - 1) {
+      const ext = name.slice(dot + 1).split('?')[0];
+      if (ext.length <= 5) return ext.toUpperCase();
+    }
+    return file.isImage ? 'Imagem' : 'Arquivo';
+  };
 
-        {/* Filters */}
-        <div className="mt-6 flex flex-col xl:flex-row gap-4 xl:items-center">
-          <div className="relative max-w-md w-full xl:w-auto">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle" />
+  const handleImageError = (file: any) => (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const target = e.target as HTMLImageElement;
+    if (file.driveFileId) {
+      if (!target.src.includes('lh3.googleusercontent.com')) {
+        target.src = `https://lh3.googleusercontent.com/d/${file.driveFileId}`;
+      } else if (!target.src.includes('drive.google.com/thumbnail')) {
+        target.src = `https://drive.google.com/thumbnail?id=${file.driveFileId}&sz=w1000`;
+      } else if (!target.src.includes('export=view')) {
+        target.src = `https://drive.google.com/uc?export=view&id=${file.driveFileId}`;
+      } else if (!target.src.startsWith('data:')) {
+        target.src = IMAGE_PLACEHOLDER;
+      }
+    } else if (!target.src.startsWith('data:')) {
+       target.src = IMAGE_PLACEHOLDER;
+    }
+  };
+
+  const pillClass = (active: boolean) =>
+    `flex items-center gap-1.5 shrink-0 rounded-full px-3.5 py-2 text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+      active ? 'bg-ink text-on-ink' : 'bg-surface text-white hover:bg-line'
+    }`;
+
+  return (
+    <div className="flex flex-col gap-5 pb-6 animate-in fade-in duration-200">
+      <PageHeader
+        title="Arquivos entregues"
+        subtitle="Prévias das imagens finais (estilo mosaico)."
+        actions={
+          <div className="relative w-full sm:w-80">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-fg-muted pointer-events-none" />
             <input
               type="text"
-              placeholder="Buscar por arquivo, tarefa ou projeto..."
+              placeholder="Buscar arquivo, tarefa ou projeto..."
+              aria-label="Buscar arquivo"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-raised border border-white/5 text-white pl-10 pr-4 py-2.5 rounded-xl text-sm focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30"
+              className="h-10 w-full rounded-full border border-line bg-surface pl-10 pr-14 text-[13px] text-white placeholder:text-fg-subtle focus:outline-none focus:border-brand transition-colors"
             />
+            <kbd aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-panel px-1.5 py-0.5 font-sans text-[10px] font-medium text-fg-muted">⌘ K</kbd>
           </div>
+        }
+      />
 
-          <div className="flex flex-nowrap items-center bg-canvas p-1 rounded-xl gap-1 border border-white/5 overflow-x-auto min-w-0 [scrollbar-hide::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-            <button
-              onClick={() => setSelectedProject('all')}
-              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                selectedProject === 'all'
-                  ? 'bg-gradient-to-r from-brand to-brand-alt text-white shadow-xs'
-                  : 'text-slate-300 hover:text-white hover:bg-chip'
-              }`}
-            >
-              Todos
-            </button>
-            {uniqueProjects.map(proj => {
-              const clientData = registeredClients?.find(c => c.name === proj || c.id === proj);
-              return (
-                <button
-                  key={proj}
-                  onClick={() => setSelectedProject(proj)}
-                  className={`flex items-center shrink-0 gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    selectedProject === proj
-                      ? 'bg-gradient-to-r from-brand to-brand-alt text-white shadow-xs'
-                      : 'text-slate-300 hover:text-white hover:bg-chip'
-                  }`}
-                >
-                  {clientData?.icon ? (
-                    <img
-                      src={clientData.icon}
-                      alt={proj}
-                      className="w-4 h-4 rounded-md object-contain shrink-0 drop-shadow-xs"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                    />
-                  ) : null}
-                  {proj}
-                </button>
-              );
-            })}
-          </div>
+      {/* Filtros de cliente + contador */}
+      <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <button onClick={() => setSelectedProject('all')} className={pillClass(selectedProject === 'all')}>
+            Todos
+          </button>
+          {uniqueProjects.map(proj => {
+            const clientData = registeredClients?.find(c => c.name === proj || c.id === proj);
+            return (
+              <button key={proj} onClick={() => setSelectedProject(proj)} className={pillClass(selectedProject === proj)}>
+                {clientData?.icon ? (
+                  <img
+                    src={clientData.icon}
+                    alt={proj}
+                    className="w-4 h-4 rounded-md object-contain shrink-0"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                ) : null}
+                {proj}
+              </button>
+            );
+          })}
         </div>
+        {!loading && (
+          <span className="hidden sm:inline-flex shrink-0 items-center rounded-full bg-surface px-3 py-1.5 text-[13px] font-medium text-white">
+            {filteredFiles.length} {filteredFiles.length === 1 ? 'arquivo' : 'arquivos'}
+          </span>
+        )}
       </div>
 
-      {/* List - Masonry Layout */}
-      <div className="flex-1 overflow-y-auto p-6 sm:p-8">
-        {loading ? (
-          <div className="flex flex-col items-center justify-center h-64 text-brand">
-            <div className="w-8 h-8 border-4 border-brand border-t-transparent rounded-full animate-spin mb-4"></div>
-            <p className="font-bold text-white">Carregando arquivos...</p>
-          </div>
-        ) : filteredFiles.length === 0 ? (
-          <EmptyState boxed icon={HardDrive} title="Nenhum arquivo encontrado" description="Nenhum resultado corresponde aos filtros atuais. Tente buscar por outro termo." />
-        ) : (
-          <div className="columns-2 sm:columns-3 lg:columns-4 xl:columns-5 gap-4 space-y-4">
-            {filteredFiles.map((file, idx) => (
-              <div 
-                key={`${file.taskId}-${file.attachmentId}-${idx}`}
-                className="bg-surface rounded-2xl overflow-hidden flex flex-col group break-inside-avoid relative hover:shadow-[0_0_15px_rgba(228,0,126,0.5)] transition-shadow duration-300 border border-line hover:border-line-hover"
-              >
-                {/* Imagem Cover se existir */}
+      {/* Mosaico */}
+      {loading ? (
+        <div className="columns-2 sm:columns-3 lg:columns-4 gap-4" aria-busy="true" aria-label="Carregando arquivos">
+          {[320, 260, 380, 280, 220, 340, 260, 300].map((h, i) => (
+            <div key={i} aria-hidden="true" className="mb-4 break-inside-avoid rounded-[18px] bg-surface animate-pulse" style={{ height: h }} />
+          ))}
+        </div>
+      ) : filteredFiles.length === 0 ? (
+        <div className="rounded-panel bg-surface">
+          <EmptyState icon={HardDrive} title="Nenhum arquivo encontrado" description="Nenhum resultado corresponde aos filtros atuais. Tente buscar por outro termo." />
+        </div>
+      ) : (
+        <div className="columns-2 sm:columns-3 lg:columns-4 gap-4">
+          {filteredFiles.map((file, idx) => (
+            <div
+              key={`${file.taskId}-${file.attachmentId}-${idx}`}
+              className="group mb-4 break-inside-avoid overflow-hidden rounded-[18px] bg-surface"
+            >
+              {/* Prévia */}
+              <div className="relative cursor-pointer" onClick={() => setExpandedFile(file)}>
                 {file.isImage ? (
-                  <div className="relative w-full overflow-hidden bg-raised">
-                    <img 
-                      src={file.previewUrl || '/placeholder-image.png'} 
-                      alt={file.name || 'Arquivo'} 
-                      className="w-full h-auto object-cover transition-transform duration-300 min-h-[100px]"
-                      onError={(e) => {
-                        const target = e.target as HTMLImageElement;
-                        if (file.driveFileId) {
-                          if (!target.src.includes('lh3.googleusercontent.com')) {
-                            target.src = `https://lh3.googleusercontent.com/d/${file.driveFileId}`;
-                          } else if (!target.src.includes('drive.google.com/thumbnail')) {
-                            target.src = `https://drive.google.com/thumbnail?id=${file.driveFileId}&sz=w1000`;
-                          } else if (!target.src.includes('export=view')) {
-                            target.src = `https://drive.google.com/uc?export=view&id=${file.driveFileId}`;
-                          }
-                        } else {
-                           target.src = '/placeholder-image.png';
-                        }
-                      }}
-                    />
-                  </div>
+                  <img
+                    src={file.previewUrl || IMAGE_PLACEHOLDER}
+                    alt={file.name || 'Arquivo'}
+                    className="block w-full h-auto min-h-[100px] object-cover bg-panel"
+                    onError={handleImageError(file)}
+                  />
                 ) : (
-                  <div className="p-6 bg-raised flex flex-col gap-2 items-center justify-center min-h-[150px]">
-                    <FileImage className="w-12 h-12 text-brand" />
-                    <span className="text-xs text-center text-fg-subtle font-bold px-2 truncate max-w-full">{file.name}</span>
+                  <div className="flex min-h-[180px] flex-col items-center justify-center gap-2 bg-panel p-6">
+                    <FileImage className="w-8 h-8 text-fg-subtle" />
                   </div>
                 )}
-                
-                {/* Hover overlay para download rápido e mostrar título */}
-                <div 
-                  className="absolute inset-0 bg-black/80 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col items-center justify-center gap-3 cursor-pointer p-4 text-center"
-                  onClick={() => setExpandedFile(file)}
-                >
-                  <span className="text-white font-bold text-sm line-clamp-3 drop-shadow-md">
+
+                {/* Hover: título da tarefa e download rápido */}
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 p-4 text-center opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                  <span className="line-clamp-3 text-sm font-semibold text-white">
                     {file.taskTitle}
                   </span>
                   <a
@@ -311,36 +327,55 @@ export const FilesView: React.FC = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => e.stopPropagation()}
-                    className="flex items-center gap-2 bg-brand text-white px-5 py-2.5 rounded-full hover:scale-105 transition-transform shadow-[0_0_15px_rgba(228,0,126,0.5)] z-10 font-bold uppercase text-xs"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-brand-gradient px-3.5 py-1.5 text-[13px] font-semibold text-white hover:brightness-110 transition-all"
                   >
-                    <Download className="w-4 h-4 text-white" color="white" />
-                    <span style={{ color: '#ffffff' }}>BAIXAR IMAGEM</span>
+                    <Download className="w-4 h-4" />
+                    Baixar imagem
                   </a>
                 </div>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
 
-      {/* Expanded File Modal */}
+              {/* Legenda */}
+              <div className="flex items-center gap-2 px-3.5 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] leading-[19px] font-medium text-white" title={file.name}>{file.name}</p>
+                  <p className="truncate text-xs leading-[17px] text-fg-muted">
+                    {file.projectName} · {fileType(file)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Ver arquivo"
+                  title="Ver arquivo"
+                  onClick={() => setExpandedFile(file)}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-line hover:text-white transition-colors cursor-pointer"
+                >
+                  <MoreHorizontal className="w-[18px] h-[18px]" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Visualização ampliada */}
       {expandedFile && (
-        <div 
+        <div
           className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 sm:p-8"
           onClick={() => setExpandedFile(null)}
         >
           <div className="relative max-w-full max-h-full flex flex-col items-center">
-            <button aria-label="Fechar visualização" 
-              className="absolute -top-10 right-0 sm:-right-10 text-white hover:text-brand bg-black/50 rounded-full p-2"
+            <button aria-label="Fechar visualização"
+              className="absolute -top-12 right-0 sm:-right-12 inline-flex h-10 w-10 items-center justify-center rounded-full bg-panel text-white hover:bg-line transition-colors cursor-pointer"
               onClick={() => setExpandedFile(null)}
             >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+              <X className="w-5 h-5" />
             </button>
             {expandedFile.isImage ? (
-              <img 
-                src={expandedFile.previewUrl || expandedFile.url} 
-                alt={expandedFile.name} 
-                className="max-w-full max-h-[80vh] object-contain rounded-lg shadow-2xl"
+              <img
+                src={expandedFile.previewUrl || expandedFile.url}
+                alt={expandedFile.name}
+                className="max-w-full max-h-[72vh] object-contain rounded-[18px]"
                 onClick={(e) => e.stopPropagation()}
                 onError={(e) => {
                   const target = e.target as HTMLImageElement;
@@ -351,38 +386,38 @@ export const FilesView: React.FC = () => {
                   } else if (expandedFile.driveFileId && !target.src.includes('export=view')) {
                     target.src = `https://drive.google.com/uc?export=view&id=${expandedFile.driveFileId}`;
                   } else {
-                    target.src = '/placeholder-image.png';
+                    target.src = IMAGE_PLACEHOLDER;
                   }
                 }}
               />
             ) : (
-              <div 
-                className="bg-raised p-12 rounded-xl flex flex-col items-center gap-4"
+              <div
+                className="bg-surface p-12 rounded-panel flex flex-col items-center gap-4"
                 onClick={(e) => e.stopPropagation()}
               >
-                <FileImage className="w-24 h-24 text-brand" />
-                <span className="text-white font-bold">{expandedFile.name}</span>
+                <FileImage className="w-16 h-16 text-fg-subtle" />
+                <span className="text-sm font-semibold text-white">{expandedFile.name}</span>
               </div>
             )}
-            <div 
-              className="mt-4 text-white text-center bg-black/50 px-6 py-4 rounded-xl backdrop-blur-sm max-w-[90vw] sm:max-w-xl"
+            <div
+              className="mt-4 w-full max-w-[90vw] sm:max-w-xl rounded-panel bg-surface p-5 text-center"
               onClick={(e) => e.stopPropagation()}
             >
-              <p className="font-bold text-lg leading-tight mb-2">{expandedFile.taskTitle}</p>
-              <div className="flex items-center justify-center gap-2 text-sm text-gray-400">
-                <span className="bg-line px-2 py-1 rounded-md">{expandedFile.projectName}</span>
-                <span>•</span>
+              <p className="text-[15px] leading-[22px] font-semibold text-white">{expandedFile.taskTitle}</p>
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-xs text-fg-muted">
+                <Pill>{expandedFile.projectName}</Pill>
+                <span>·</span>
                 <span>{expandedFile.assigneeName}</span>
               </div>
-              <div className="mt-6 flex justify-center w-full">
-                <a 
-                  href={expandedFile.url} 
-                  target="_blank" 
+              <div className="mt-5 flex justify-center w-full">
+                <a
+                  href={expandedFile.url}
+                  target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full sm:w-auto flex items-center justify-center gap-2 text-base bg-brand hover:bg-brand-alt text-white px-8 py-3.5 rounded-xl transition-all font-bold uppercase tracking-wider shadow-lg hover:scale-105"
+                  className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-brand-gradient px-[18px] py-2.5 text-sm font-semibold text-white hover:brightness-110 transition-all"
                 >
-                  <Download className="w-5 h-5 text-white" color="white" /> 
-                  <span style={{ color: '#ffffff' }}>BAIXAR ARQUIVO ORIGINAL</span>
+                  <Download className="w-4 h-4" />
+                  Baixar arquivo original
                 </a>
               </div>
             </div>

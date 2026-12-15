@@ -10,7 +10,16 @@ export type NotificationType =
   | 'task_member_added'
   | 'task_overdue'
   | 'task_created'
-  | 'task_flagged';
+  | 'task_flagged'
+  | 'task_mentioned';
+
+// Enquanto o banco não tiver 'task_mentioned' na lista de tipos permitidos
+// (supabase/migrations/20261214_notifications_mentions.sql), a menção é gravada como
+// comentário com este prefixo no detalhe e exibida como menção do mesmo jeito.
+export const MENTION_DETAIL_PREFIX = '[mencao] ';
+
+export const isMentionNotification = (n: Pick<AppNotification, 'type' | 'detail'>): boolean =>
+  n.type === 'task_mentioned' || (n.type === 'task_comment_added' && (n.detail || '').startsWith(MENTION_DETAIL_PREFIX));
 
 export interface AppNotification {
   id: string;
@@ -81,6 +90,19 @@ export async function createNotifications(params: {
   }));
 
   const { error } = await supabase.from('notifications').insert(rows);
+  if (error && params.type === 'task_mentioned') {
+    // Banco ainda sem o tipo novo (CHECK constraint): grava como comentário marcado como menção
+    const fallbackRows = rows.map((r) => ({
+      ...r,
+      type: 'task_comment_added',
+      detail: `${MENTION_DETAIL_PREFIX}${params.detail || ''}`,
+    }));
+    const { error: fallbackError } = await supabase.from('notifications').insert(fallbackRows);
+    if (fallbackError) {
+      console.error('[Notifications] Erro ao criar notificações de menção:', fallbackError.message);
+    }
+    return;
+  }
   if (error) {
     console.error('[Notifications] Erro ao criar notificações:', error.message);
   }
@@ -137,6 +159,10 @@ export async function markAllNotificationsRead(recipientId: string): Promise<voi
  * Separa a notificação em ação (verbo, destacado na interface) e o restante do texto.
  */
 export function getNotificationParts(n: AppNotification): { action: string; rest: string } {
+  if (isMentionNotification(n)) {
+    const text = (n.detail || '').replace(MENTION_DETAIL_PREFIX, '');
+    return { action: 'te mencionou em', rest: `"${n.task_title}"${text ? `: "${text}"` : ''}` };
+  }
   switch (n.type) {
     case 'task_status_changed':
       return { action: 'moveu', rest: `"${n.task_title}"${n.detail ? ` ${n.detail}` : ''}` };

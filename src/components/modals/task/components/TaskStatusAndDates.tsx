@@ -1,31 +1,30 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { SpineStatusConfig, TaskStatus } from '../../../../types';
 import { TaskModalFormData } from '../types';
-import { ChevronDown, Check } from 'lucide-react';
+import { ChevronDown, Check, CalendarDays, Flag, AlertCircle } from 'lucide-react';
 import { useDropdownA11y } from '../../../../hooks/useDropdownA11y';
+import { getStatusLabel } from '../../../../lib/taskArchive';
 
 export const TaskStatusAndDates: React.FC<{
   formData: TaskModalFormData;
   setFormData: React.Dispatch<React.SetStateAction<TaskModalFormData>>;
   spineStatuses: SpineStatusConfig[];
   onStatusChange?: () => void;
-}> = ({ formData, setFormData, spineStatuses, onStatusChange }) => {
+  /** Campo que fica ao lado do Status (Pontos, quando a pessoa pode editar). */
+  pointsSlot?: React.ReactNode;
+  /** Conteúdo entre o Status e as datas (Membros do time e Cliente), na ordem do Figma. */
+  middleSlot?: React.ReactNode;
+}> = ({ formData, setFormData, spineStatuses, onStatusChange, pointsSlot, middleSlot }) => {
 
   const [isStatusOpen, setIsStatusOpen] = useState(false);
   useDropdownA11y(isStatusOpen, () => setIsStatusOpen(false));
-  const [isUrgencyOpen, setIsUrgencyOpen] = useState(false);
-  useDropdownA11y(isUrgencyOpen, () => setIsUrgencyOpen(false));
-  
+
   const statusRef = useRef<HTMLDivElement>(null);
-  const urgencyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (statusRef.current && !statusRef.current.contains(e.target as Node)) {
         setIsStatusOpen(false);
-      }
-      if (urgencyRef.current && !urgencyRef.current.contains(e.target as Node)) {
-        setIsUrgencyOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -44,72 +43,96 @@ export const TaskStatusAndDates: React.FC<{
     }
   };
 
-  const currentStatusLabel = spineStatuses.find(s => s.id === formData.status)?.label || formData.status;
+  const currentStatusLabel = getStatusLabel(formData.status, spineStatuses);
+  const currentStatusDot = spineStatuses.find((st) => st.id === formData.status)?.dotColor || '#E4007E';
+
+  const selectStatus = (st: SpineStatusConfig) => {
+    onStatusChange?.();
+    const newStatus = st.id as TaskStatus;
+    const isReview =
+      newStatus === 'in_review' ||
+      newStatus.toLowerCase().includes('revis') ||
+      st.label.toLowerCase().includes('revis');
+
+    const isDone =
+      newStatus === 'done' ||
+      newStatus === 'postar' ||
+      newStatus.toLowerCase().includes('concl') ||
+      newStatus.toLowerCase().includes('post') ||
+      st.label.toLowerCase().includes('concl') ||
+      st.label.toLowerCase().includes('post') ||
+      st.label.toLowerCase().includes('entreg');
+
+    setFormData((prev) => ({
+      ...prev,
+      status: newStatus,
+      deliveredAt: isReview ? '' : (isDone && !prev.deliveredAt ? new Date().toLocaleDateString('pt-BR') : prev.deliveredAt),
+    }));
+    setIsStatusOpen(false);
+  };
+
+  const labelClass = 'block text-[11px] leading-[14px] font-semibold uppercase tracking-[0.06em] text-fg-muted mb-2';
+
+  const urgencyOptions = [
+    { value: 'normal', label: 'Normal', icon: null as React.ReactNode, tone: 'text-white' },
+    { value: 'prioridade', label: 'Prioridade', icon: <Flag className="w-4 h-4 text-gold shrink-0" />, tone: 'text-white' },
+    { value: 'urgencia', label: 'Urgência', icon: <AlertCircle className="w-4 h-4 text-danger shrink-0" />, tone: 'text-white' },
+  ];
 
   return (
-    <div className="grid grid-cols-1 gap-4 items-start">
-      {/* Status da tarefa */}
-      <div ref={statusRef} className="relative">
-        <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-          Status
-        </label>
-        <button aria-haspopup="true" aria-expanded={isStatusOpen}
-          type="button"
-          onClick={() => setIsStatusOpen(!isStatusOpen)}
-          className={`w-full h-[46px] px-3 bg-canvas border border-white/5 rounded-xl text-sm font-semibold text-white transition-all shadow-xs flex items-center justify-between ${isStatusOpen ? 'ring-2 ring-brand/30 border-brand/50' : 'hover:border-white/10'}`}
-        >
-          <span className="truncate">{currentStatusLabel}</span>
-          <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isStatusOpen ? 'rotate-180 text-brand' : ''}`} />
-        </button>
+    <div className="flex flex-col gap-[18px]">
+      {/* Status da tarefa + Pontos */}
+      <div className="flex items-end gap-3">
+        <div ref={statusRef} className="relative flex-1 min-w-0">
+          <label className={labelClass}>Status</label>
+          <button aria-haspopup="true" aria-expanded={isStatusOpen}
+            type="button"
+            onClick={() => setIsStatusOpen(!isStatusOpen)}
+            className={`w-full h-11 pl-3 pr-3.5 bg-canvas rounded-xl text-white transition-all flex items-center justify-between gap-2 cursor-pointer ${isStatusOpen ? 'ring-2 ring-brand/30' : 'hover:bg-canvas/70'}`}
+          >
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-medium text-white min-w-0"
+              style={{ backgroundColor: `color-mix(in srgb, ${currentStatusDot} 20%, transparent)` }}
+            >
+              <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: currentStatusDot }} />
+              <span className="truncate">{currentStatusLabel}</span>
+            </span>
+            <ChevronDown className={`w-[18px] h-[18px] shrink-0 text-fg-muted transition-transform duration-200 ${isStatusOpen ? 'rotate-180 text-brand' : ''}`} />
+          </button>
 
-        {isStatusOpen && (
-          <div data-menu className="absolute top-full mt-1.5 left-0 w-full z-50 bg-raised border border-white/5 rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] overflow-hidden py-1.5 animate-in fade-in zoom-in-95 duration-100">
-            <div className="max-h-[250px] overflow-y-auto custom-scrollbar">
-              {spineStatuses.map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => {
-                    onStatusChange?.();
-                    const newStatus = st.id as TaskStatus;
-                    const isReview =
-                      newStatus === 'in_review' ||
-                      newStatus.toLowerCase().includes('revis') ||
-                      st.label.toLowerCase().includes('revis');
-
-                    const isDone =
-                      newStatus === 'done' ||
-                      newStatus === 'postar' ||
-                      newStatus.toLowerCase().includes('concl') ||
-                      newStatus.toLowerCase().includes('post') ||
-                      st.label.toLowerCase().includes('concl') ||
-                      st.label.toLowerCase().includes('post') ||
-                      st.label.toLowerCase().includes('entreg');
-
-                    setFormData((prev) => ({
-                      ...prev,
-                      status: newStatus,
-                      deliveredAt: isReview ? '' : (isDone && !prev.deliveredAt ? new Date().toLocaleDateString('pt-BR') : prev.deliveredAt),
-                    }));
-                    setIsStatusOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2.5 flex items-center justify-between transition-colors ${formData.status === st.id ? 'bg-chip text-white' : 'text-slate-300 hover:bg-canvas hover:text-white'}`}
-                >
-                  <span className="text-sm font-semibold truncate pr-2">{st.label}</span>
-                  {formData.status === st.id && <Check className="w-4 h-4 text-brand stroke-[3] shrink-0" />}
-                </button>
-              ))}
+          {isStatusOpen && (
+            <div data-menu className="absolute top-full mt-1.5 left-0 w-full z-50 bg-surface border border-line rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] overflow-hidden py-1.5 animate-in fade-in zoom-in-95 duration-100">
+              <div className="max-h-[250px] overflow-y-auto custom-scrollbar">
+                {spineStatuses.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => selectStatus(st)}
+                    className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 transition-colors cursor-pointer ${formData.status === st.id ? 'bg-panel text-white' : 'text-fg-muted hover:bg-panel hover:text-white'}`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: st.dotColor || '#E4007E' }} />
+                      <span className="text-sm font-medium truncate pr-2">{st.label}</span>
+                    </span>
+                    {formData.status === st.id && <Check className="w-4 h-4 text-brand stroke-[3] shrink-0" />}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
+        {pointsSlot}
       </div>
 
-      {/* Prazo Previsto */}
+      {middleSlot}
+
+      {/* Prazo de entrega */}
       <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-          Prazo Previsto <span className="text-brand">*</span>
+        <label className={labelClass}>
+          Prazo de Entrega <span className="text-brand">*</span>
         </label>
         <div className="relative">
+          <CalendarDays className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-fg-muted z-10" />
           <input
             type="datetime-local"
             style={{ colorScheme: 'dark' }}
@@ -153,62 +176,35 @@ export const TaskStatusAndDates: React.FC<{
               }
               setFormData((prev) => ({ ...prev, dueDate: newDueDate }));
             }}
-            className="w-full h-[46px] px-3 bg-canvas border border-white/5 rounded-xl text-sm font-semibold text-white tabular-nums focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30 cursor-pointer transition-all hover:border-white/10"
+            // O ícone nativo do calendário fica invisível e cobre o campo: clicar em qualquer ponto abre o seletor
+            className="relative w-full h-11 pl-10 pr-3 !bg-canvas !rounded-xl text-sm font-medium text-white tabular-nums cursor-pointer transition-all [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-auto [&::-webkit-calendar-picker-indicator]:h-auto [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
           />
         </div>
       </div>
 
-      {/* Urgência / Prioridade */}
-      <div ref={urgencyRef} className="relative">
-        <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-          Urgência / Prioridade
-        </label>
-        
-        <button aria-haspopup="true" aria-expanded={isUrgencyOpen}
-          type="button"
-          onClick={() => setIsUrgencyOpen(!isUrgencyOpen)}
-          className={`w-full h-[46px] border rounded-xl px-3 text-sm font-semibold focus:outline-none transition-all flex items-center justify-between ${
-            currentUrgencyState === 'urgencia'
-              ? 'bg-rose-600/20 border-rose-600/50 text-rose-500'
-              : currentUrgencyState === 'prioridade'
-              ? 'bg-orange-600/20 border-orange-600/50 text-orange-500'
-              : 'bg-canvas border-white/5 text-slate-300 hover:border-white/10'
-          } ${isUrgencyOpen ? 'ring-2 ring-white/10' : ''}`}
-        >
-          <span>
-            {currentUrgencyState === 'urgencia' ? '🚨 Urgência' : currentUrgencyState === 'prioridade' ? '🔥 Prioridade' : 'Normal'}
-          </span>
-          <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isUrgencyOpen ? 'rotate-180' : ''} ${currentUrgencyState === 'urgencia' ? 'text-rose-500' : currentUrgencyState === 'prioridade' ? 'text-orange-500' : 'text-slate-500'}`} />
-        </button>
-
-        {isUrgencyOpen && (
-          <div data-menu className="absolute top-full mt-1.5 left-0 w-full z-50 bg-raised border border-white/5 rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] overflow-hidden py-1.5 animate-in fade-in zoom-in-95 duration-100">
-            <button
-              type="button"
-              onClick={() => { handleUrgencyChange('normal'); setIsUrgencyOpen(false); }}
-              className={`w-full text-left px-3 py-2.5 flex items-center justify-between transition-colors ${currentUrgencyState === 'normal' ? 'bg-chip text-white' : 'text-slate-300 hover:bg-canvas hover:text-white'}`}
-            >
-              <span className="text-sm font-semibold">Normal</span>
-              {currentUrgencyState === 'normal' && <Check className="w-4 h-4 text-slate-400 stroke-[3]" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => { handleUrgencyChange('prioridade'); setIsUrgencyOpen(false); }}
-              className={`w-full text-left px-3 py-2.5 flex items-center justify-between transition-colors ${currentUrgencyState === 'prioridade' ? 'bg-chip text-orange-400' : 'text-orange-500/80 hover:bg-canvas hover:text-orange-400'}`}
-            >
-              <span className="text-sm font-semibold">🔥 Prioridade</span>
-              {currentUrgencyState === 'prioridade' && <Check className="w-4 h-4 text-orange-500 stroke-[3]" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => { handleUrgencyChange('urgencia'); setIsUrgencyOpen(false); }}
-              className={`w-full text-left px-3 py-2.5 flex items-center justify-between transition-colors ${currentUrgencyState === 'urgencia' ? 'bg-chip text-rose-400' : 'text-rose-500/80 hover:bg-canvas hover:text-rose-400'}`}
-            >
-              <span className="text-sm font-semibold">🚨 Urgência</span>
-              {currentUrgencyState === 'urgencia' && <Check className="w-4 h-4 text-rose-500 stroke-[3]" />}
-            </button>
-          </div>
-        )}
+      {/* Urgência: seletor segmentado (Normal | Prioridade | Urgência) */}
+      <div>
+        <label className={labelClass}>Urgência</label>
+        <div role="radiogroup" aria-label="Urgência" className="flex items-center gap-1 bg-canvas p-1 rounded-[14px]">
+          {urgencyOptions.map((opt) => {
+            const active = currentUrgencyState === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => handleUrgencyChange(opt.value)}
+                className={`flex-1 min-w-0 h-9 px-1.5 sm:px-2 rounded-[10px] flex items-center justify-center gap-1 sm:gap-1.5 text-[12.5px] sm:text-[13px] font-medium transition-colors cursor-pointer ${
+                  active ? `bg-surface ${opt.tone}` : 'text-fg-muted hover:text-white'
+                }`}
+              >
+                {opt.icon}
+                <span className="truncate">{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

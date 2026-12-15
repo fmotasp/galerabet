@@ -8,20 +8,33 @@ import {
   getIndicatorColor,
 } from './dashboardUtils';
 import { Task, Employee, Project } from '../../types';
+import type { CurrentUserType } from '../../context/AuthContext';
 
 describe('dashboardUtils', () => {
-  const mockEmployee: Employee = {
+  // workloadCapacity não faz parte de Employee, mas computeWorkloadMembers o lê quando existe
+  const mockEmployee: Employee & { workloadCapacity: number } = {
     id: 'emp-1',
     name: 'Rafael Barbosa',
     email: 'rafael@example.com',
     role: 'Designer',
     avatarUrl: '',
     department: 'Design',
-    activeTasksCount: 2,
-    completedTasksCount: 10,
-    skills: ['Photoshop'],
+    initials: 'RB',
+    status: 'online',
+    tags: [],
+    currentWorkload: 0,
+    assignedTaskCount: 2,
+    collaboratorIds: [],
     workloadCapacity: 4,
-    status: 'active',
+  };
+
+  const mockUser: CurrentUserType = {
+    id: 'emp-1',
+    name: 'Rafael Barbosa',
+    email: 'rafael@example.com',
+    role: 'Designer',
+    roleType: 'employee',
+    initials: 'RB',
   };
 
   const mockTasks: Task[] = [
@@ -31,19 +44,15 @@ describe('dashboardUtils', () => {
       description: 'Desc',
       status: 'in_progress',
       priority: 'high',
-      dueDate: '2026-12-31',
+      dueDate: '2099-12-31',
       assigneeId: 'emp-1',
       assigneeName: 'Rafael Barbosa',
       assigneeInitials: 'RB',
       projectId: 'proj-1',
       tags: [],
       createdAt: '2026-01-01',
-      updatedAt: '2026-01-01',
       commentsCount: 0,
       attachmentsCount: 0,
-      subtasks: [],
-      customFields: {},
-      order: 0,
       isFlagged: false,
     },
     {
@@ -59,12 +68,8 @@ describe('dashboardUtils', () => {
       projectId: 'proj-1',
       tags: [],
       createdAt: '2026-01-01',
-      updatedAt: '2026-01-01',
       commentsCount: 0,
       attachmentsCount: 0,
-      subtasks: [],
-      customFields: {},
-      order: 1,
       isFlagged: false,
     },
     {
@@ -72,20 +77,16 @@ describe('dashboardUtils', () => {
       title: 'Tarefa Alerta Flagged',
       description: 'Desc',
       status: 'backlog',
-      priority: 'urgent',
-      dueDate: '2026-12-31',
+      priority: 'critical',
+      dueDate: '2099-12-31',
       assigneeId: 'unassigned',
       assigneeName: 'Não atribuído',
       assigneeInitials: 'NA',
       projectId: 'proj-2',
       tags: [],
       createdAt: '2026-01-01',
-      updatedAt: '2026-01-01',
       commentsCount: 0,
       attachmentsCount: 0,
-      subtasks: [],
-      customFields: {},
-      order: 2,
       isFlagged: true,
     },
   ];
@@ -93,20 +94,16 @@ describe('dashboardUtils', () => {
   const mockProjects: Project[] = [
     {
       id: 'proj-1',
-      title: 'Projeto 1',
       name: 'Projeto 1',
       description: 'Desc',
       status: 'active',
-      client: 'Cliente A',
+      clientName: 'Cliente A',
       progress: 50,
-      startDate: '2026-01-01',
-      endDate: '2026-12-31',
-      members: [],
-      budget: 1000,
-      tasksCount: 2,
-      completedTasksCount: 1,
+      currentSprint: 'Sprint 1',
+      iconType: 'rocket',
+      iconColor: '#E4007E',
+      teamMemberIds: [],
       category: 'Design',
-      updatedAt: '2026-01-01',
     },
   ];
 
@@ -116,14 +113,21 @@ describe('dashboardUtils', () => {
     expect(isTaskAlerted(mockTasks[2])).toBe(true); // Flagged
   });
 
+  it('isTaskAlerted ignora tarefas em aprovação/revisão, mesmo com prazo vencido', () => {
+    const pastDue = { ...mockTasks[0], dueDate: '2020-01-01' };
+    expect(isTaskAlerted({ ...pastDue, status: 'in_progress' })).toBe(true);
+    expect(isTaskAlerted({ ...pastDue, status: 'in_review' })).toBe(false);
+    expect(isTaskAlerted({ ...pastDue, status: 'Em Revisão' })).toBe(false);
+  });
+
   it('filterDashboardTasks filtra adequadamente', () => {
-    const all = filterDashboardTasks(mockTasks, 'all', mockEmployee);
+    const all = filterDashboardTasks(mockTasks, 'all', mockUser);
     expect(all.length).toBe(3);
 
-    const mine = filterDashboardTasks(mockTasks, 'mine', mockEmployee);
+    const mine = filterDashboardTasks(mockTasks, 'mine', mockUser);
     expect(mine.length).toBe(2);
 
-    const flagged = filterDashboardTasks(mockTasks, 'flagged', mockEmployee);
+    const flagged = filterDashboardTasks(mockTasks, 'flagged', mockUser);
     expect(flagged.length).toBe(1);
     expect(flagged[0].id).toBe('task-3');
   });

@@ -1,5 +1,4 @@
-import React, { useState, useCallback } from 'react';
-import { X } from 'lucide-react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { useApp, useTasks, useProjects, useEmployees, useAuth } from '../../context/AppContext';
 import { Task, TaskStatus, Project } from '../../types';
 import { TasksHeader } from './TasksHeader';
@@ -76,7 +75,8 @@ export const getLabelColorHex = (labelName: string, labelColor?: string): { bg: 
 
 export const getTaskCardBgStyle = (task: Task, projects: Project[]): { className: string; style?: React.CSSProperties } => {
   return {
-    className: 'bg-surface hover:bg-raised border border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] drop-shadow-md',
+    // Brasa Editorial: cartão chapado, sem sombra; a borda só aparece no hover
+    className: 'bg-card border border-transparent hover:border-line-strong',
   };
 };
 
@@ -172,7 +172,7 @@ export const TasksView: React.FC = () => {
 
 
   return (
-    <div className={`w-full px-4 sm:px-8 animate-in fade-in duration-200 ${viewMode === 'kanban' ? 'flex-1 min-h-0 flex flex-col overflow-hidden space-y-4' : 'space-y-6 pb-12'}`}>
+    <div className={`w-full flex flex-col gap-5 animate-in fade-in duration-200 ${viewMode === 'kanban' ? 'flex-1 min-h-0 overflow-hidden' : 'pb-12'}`}>
       {/* Header */}
       <TasksHeader
         viewMode={viewMode}
@@ -197,14 +197,14 @@ export const TasksView: React.FC = () => {
         currentUser={currentUser}
         showDoneColumn={showDoneColumn}
         onShowDoneColumnToggle={handleShowDoneColumnToggle}
+        showDoneColumnToggle={viewMode === 'kanban'}
         totalFilteredTasks={filteredTasks.length}
       />
 
       
 
-      {/* Board (Kanban) View */}
       {viewMode === 'kanban' ? (
-        <div className="flex-1 min-h-0 w-full overflow-hidden">
+        <div className="flex-1 min-h-0 w-full overflow-hidden flex flex-col">
           <TasksKanbanView
             columns={columns}
             filteredTasks={filteredTasks} isLoadingTasks={isLoadingTasks}
@@ -251,6 +251,7 @@ export const TasksView: React.FC = () => {
           }}
           registeredClients={registeredClients}
           employees={employees}
+          projects={projects}
           spineStatuses={spineStatuses}
           getSpineStatusConfig={getSpineStatusConfig}
           moveTaskStatus={moveTaskStatus}

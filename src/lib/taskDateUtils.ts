@@ -182,7 +182,10 @@ export function isTaskCompleted(task: { status?: string; deliveredAt?: string })
     s.includes('postad') ||
     s.includes('aprov') ||
     s.includes('publica') ||
-    s.includes('entreg');
+    s.includes('entreg') ||
+    // Arquivadas e não postadas saíram do fluxo: não contam como pendentes nem atrasadas
+    s.includes('arquiv') ||
+    s === 'nao_postado';
 
   if (isStatusDone) return true;
 

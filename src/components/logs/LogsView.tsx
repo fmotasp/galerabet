@@ -56,7 +56,7 @@ export const LogsView: React.FC = () => {
             />
             <button
               type="submit"
-              className="w-full bg-gradient-to-r from-brand to-brand-alt text-white font-bold py-3 rounded-xl hover:opacity-90 transition-opacity"
+              className="w-full bg-gradient-to-r from-brand-alt to-brand text-white font-bold py-3 rounded-xl hover:opacity-90 transition-opacity"
             >
               Acessar Logs
             </button>

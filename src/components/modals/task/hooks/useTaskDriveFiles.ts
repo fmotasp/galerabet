@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { Task, TaskAttachment } from '../../../../types';
 import {
   createDriveFolder,
@@ -29,7 +29,7 @@ export const useTaskDriveFiles = ({
   setCurrentDriveFolderUrl: (url: string) => void;
   attachments: TaskAttachment[];
   setAttachments: React.Dispatch<React.SetStateAction<TaskAttachment[]>>;
-  updateTask: (id: string, updates: Partial<Task>) => Promise<void>;
+  updateTask: (id: string, updates: Partial<Task>) => Promise<void> | void;
   setEditingTask: React.Dispatch<React.SetStateAction<Task | null>>;
   addToast: (title: string, message?: string, type?: any) => void;
 }) => {
@@ -137,7 +137,6 @@ export const useTaskDriveFiles = ({
           attachments: nextAttachments,
           driveFolderId,
           driveFolderUrl,
-          hasAttachments: true,
         });
         setEditingTask((prev) =>
           prev
@@ -146,7 +145,6 @@ export const useTaskDriveFiles = ({
                 attachments: nextAttachments,
                 driveFolderId,
                 driveFolderUrl,
-                hasAttachments: true,
               }
             : null
         );
@@ -169,8 +167,8 @@ export const useTaskDriveFiles = ({
         targetUrl = `https://drive.google.com/drive/folders/${currentDriveFolderId}`;
       }
 
-      if (!targetUrl) {
-        targetUrl = await getTaskDeliveredFolderUrl(editingTask);
+      if (!targetUrl && editingTask.driveFolderId) {
+        targetUrl = await getTaskDeliveredFolderUrl(editingTask.driveFolderId);
       }
 
       if (targetUrl) {
@@ -178,20 +176,26 @@ export const useTaskDriveFiles = ({
         return;
       }
 
+      // Tarefa ainda sem pasta: cria e abre. A aba é aberta antes do await para o navegador não bloquear o pop-up.
       const newTab = window.open('about:blank', '_blank');
-      const folder = await createDriveFolder(editingTask.title, editingTask.code);
+      const folder = await createDriveFolder(editingTask.title);
+      if (!folder) {
+        newTab?.close();
+        throw new Error('Não foi possível criar a pasta da demanda no Drive');
+      }
+      const folderUrl = folder.webViewLink || `https://drive.google.com/drive/folders/${folder.id}`;
       setCurrentDriveFolderId(folder.id);
-      setCurrentDriveFolderUrl(folder.url);
+      setCurrentDriveFolderUrl(folderUrl);
 
       updateTask(editingTask.id, {
         driveFolderId: folder.id,
-        driveFolderUrl: folder.url,
+        driveFolderUrl: folderUrl,
       });
 
       if (newTab) {
-        newTab.location.href = folder.url;
+        newTab.location.href = folderUrl;
       } else {
-        window.open(folder.url, '_blank', 'noopener,noreferrer');
+        window.open(folderUrl, '_blank', 'noopener,noreferrer');
       }
       addToast('Pasta Criada', 'Pasta criada no Google Drive com sucesso.', 'success');
     } catch (err) {

@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { FileUp, Link2, Loader2, ChevronDown, CheckCircle2, AlertTriangle, Search, Check, Undo2, Plus, X } from 'lucide-react';
+import { CloudUpload, List, Loader2, ChevronDown, CheckCircle2, AlertTriangle, Search, Check, Undo2, Plus, X } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { useApp } from '../../context/AppContext';
 import { confirmDialog } from '../../lib/dialogs';
@@ -21,6 +21,15 @@ const STEPS: { id: Step; label: string }[] = [
   { id: 'settings', label: 'Clientes e prazo' },
   { id: 'result', label: 'Resultado' },
 ];
+
+// Figma · Tarefas em massa: rótulo 13, campo rounded-xl bg-canvas, botões de rodapé rounded-[14px]
+const labelCls = 'block text-[13px] leading-[19px] font-medium text-white mb-2';
+const fieldCls =
+  'w-full !bg-canvas !border !border-transparent focus:!border-brand rounded-xl px-3.5 py-3 text-sm font-medium text-white placeholder:text-fg-subtle transition-colors';
+const ghostBtnCls =
+  'inline-flex items-center gap-2 px-5 py-3 rounded-[14px] text-sm font-semibold text-white hover:bg-surface transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+const primaryBtnCls =
+  'inline-flex items-center gap-2 px-5 py-3 rounded-[14px] bg-brand-gradient text-white text-sm font-semibold hover:brightness-110 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
 
 const norm = (v: string) => v.toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -274,30 +283,84 @@ export const BulkTasksModal: React.FC = () => {
     : [];
   const totalVariations = briefing?.demandas.reduce((sum, d) => sum + d.variations, 0) ?? 0;
 
+  const currentStepIdx = STEPS.findIndex((x) => x.id === step);
+
+  const footer = (
+    <>
+      <span className="text-xs leading-[17px] text-fg-muted">
+        Etapa {currentStepIdx + 1} de {STEPS.length}
+      </span>
+      <div className="flex items-center gap-3">
+        {step === 'document' && (
+          <>
+            <button type="button" onClick={close} className={ghostBtnCls}>
+              Cancelar
+            </button>
+            <button type="button" onClick={() => setStep('settings')} disabled={!briefing} className={primaryBtnCls}>
+              Continuar
+            </button>
+          </>
+        )}
+        {step === 'settings' && (
+          <>
+            <button type="button" onClick={() => setStep('document')} disabled={isCreating} className={ghostBtnCls}>
+              Voltar
+            </button>
+            <button type="button" onClick={createTasks} disabled={!canCreate || isCreating} className={primaryBtnCls}>
+              {batch.length > 0 ? `Criar ${batch.length} ${batch.length === 1 ? 'tarefa' : 'tarefas'}` : 'Criar tarefas'}
+            </button>
+          </>
+        )}
+        {step === 'result' && (
+          <>
+            <button
+              type="button"
+              onClick={undoImport}
+              disabled={!outcome || outcome.createdIds.length === 0 || isUndoing}
+              className={`${ghostBtnCls} !text-danger hover:!bg-danger-soft`}
+            >
+              {isUndoing ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Undo2 className="w-4 h-4" aria-hidden="true" />}
+              Desfazer importação
+            </button>
+            <button type="button" onClick={close} className={primaryBtnCls}>
+              Concluir
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+
   return (
     <Modal
       isOpen={isBulkTasksModalOpen}
       onClose={close}
       title="Tarefas em massa"
       description="Cria várias demandas de uma vez a partir de um documento."
-      size="xl"
+      icon={<List />}
+      size="2xl"
+      className="sm:max-w-[760px]"
+      footer={footer}
     >
       {/* Etapas */}
-      <ol className="flex items-center gap-2 mb-5 text-xs" aria-label="Etapas">
+      <ol className="flex items-center gap-3 mb-6" aria-label="Etapas">
         {STEPS.map((st, idx) => {
-          const current = STEPS.findIndex((x) => x.id === step);
-          const state = idx < current ? 'done' : idx === current ? 'current' : 'todo';
+          const state = idx < currentStepIdx ? 'done' : idx === currentStepIdx ? 'current' : 'todo';
           return (
-            <li key={st.id} aria-current={state === 'current' ? 'step' : undefined} className="flex items-center gap-2">
-              <span
-                className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-semibold ${
-                  state === 'todo' ? 'bg-raised text-fg-subtle' : 'bg-brand text-white'
-                }`}
-              >
-                {state === 'done' ? <Check className="w-3 h-3" aria-hidden="true" /> : idx + 1}
+            <li key={st.id} aria-current={state === 'current' ? 'step' : undefined} className="flex items-center gap-3 min-w-0">
+              <span className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`w-[26px] h-[26px] rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${
+                    state === 'todo' ? 'bg-panel text-fg-muted' : 'bg-brand-gradient text-white'
+                  }`}
+                >
+                  {state === 'done' ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : idx + 1}
+                </span>
+                <span className={`text-[13px] leading-[19px] font-medium truncate ${state === 'current' ? 'text-white' : 'text-fg-muted'}`}>
+                  {st.label}
+                </span>
               </span>
-              <span className={state === 'current' ? 'text-white font-semibold' : 'text-fg-muted'}>{st.label}</span>
-              {idx < STEPS.length - 1 && <span className="w-6 h-px bg-line" aria-hidden="true" />}
+              {idx < STEPS.length - 1 && <span className="w-10 sm:w-20 h-px bg-line-strong shrink-0" aria-hidden="true" />}
             </li>
           );
         })}
@@ -306,11 +369,12 @@ export const BulkTasksModal: React.FC = () => {
       {step === 'document' && (
         <>
         {/* Origem do documento */}
-        <div role="tablist" aria-label="Origem do documento" className="inline-flex p-1 bg-field border border-line rounded-2xl mb-4">
+        <p className={labelCls}>Origem do documento</p>
+        <div role="tablist" aria-label="Origem do documento" className="inline-flex p-1 bg-canvas rounded-[14px] mb-5">
           {([
-            { id: 'file', label: 'Arquivo', Icon: FileUp },
-            { id: 'link', label: 'Link', Icon: Link2 },
-          ] as const).map(({ id, label, Icon }) => (
+            { id: 'file', label: 'Arquivo' },
+            { id: 'link', label: 'Google Docs' },
+          ] as const).map(({ id, label }) => (
             <button
               key={id}
               type="button"
@@ -320,11 +384,10 @@ export const BulkTasksModal: React.FC = () => {
                 setTab(id);
                 reset();
               }}
-              className={`flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                tab === id ? 'bg-raised text-white' : 'text-fg-muted hover:text-white'
+              className={`px-4 py-2 rounded-[10px] text-[13px] leading-[19px] font-medium transition-colors cursor-pointer ${
+                tab === id ? 'bg-surface text-white' : 'text-fg-muted hover:text-white'
               }`}
             >
-              <Icon className="w-4 h-4" aria-hidden="true" />
               {label}
             </button>
           ))}
@@ -343,17 +406,19 @@ export const BulkTasksModal: React.FC = () => {
               const file = e.dataTransfer.files?.[0];
               if (file) readFile(file);
             }}
-            className={`rounded-2xl border-2 border-dashed p-8 text-center transition-colors ${
-              isDragging ? 'border-brand bg-brand/5' : 'border-line bg-field'
+            className={`rounded-[18px] border border-dashed px-6 py-7 text-center transition-colors ${
+              isDragging ? '!border-brand bg-brand-soft' : 'border-line-strong bg-canvas'
             }`}
           >
-            <FileUp className="w-8 h-8 text-fg-subtle mx-auto mb-3" aria-hidden="true" />
-            <p className="text-sm text-white font-semibold">Arraste o documento aqui</p>
-            <p className="text-xs text-fg-muted mt-1">Word (.docx) ou texto (.txt)</p>
+            <div className="w-11 h-11 rounded-[14px] bg-brand-gradient text-white flex items-center justify-center mx-auto mb-3">
+              <CloudUpload className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <p className="text-sm leading-[21px] text-white font-semibold">Arraste o documento aqui</p>
+            <p className="text-[13px] leading-[19px] font-medium text-fg-muted mt-1">Word (.docx) ou texto (.txt)</p>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="mt-4 px-4 py-2 rounded-xl bg-raised hover:bg-line border border-line text-sm font-semibold text-white transition-colors cursor-pointer"
+              className="mt-3 px-5 py-2.5 rounded-full border border-line-strong text-sm font-semibold text-white hover:bg-panel transition-colors cursor-pointer"
             >
               Escolher arquivo
             </button>
@@ -376,9 +441,8 @@ export const BulkTasksModal: React.FC = () => {
               e.preventDefault();
               if (link.trim()) readLink();
             }}
-            className="space-y-2"
           >
-            <label htmlFor="bulk-doc-link" className="text-xs font-medium text-slate-200">
+            <label htmlFor="bulk-doc-link" className={labelCls}>
               Link do Google Docs
             </label>
             <div className="flex gap-2">
@@ -388,28 +452,24 @@ export const BulkTasksModal: React.FC = () => {
                 value={link}
                 onChange={(e) => setLink(e.target.value)}
                 placeholder="https://docs.google.com/document/d/..."
-                className="flex-1 min-w-0 px-3 py-2.5 bg-field border border-line rounded-xl text-sm text-white"
+                className={`${fieldCls} flex-1 min-w-0`}
               />
-              <button
-                type="submit"
-                disabled={!link.trim() || isReading}
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-brand to-brand-alt text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
-              >
+              <button type="submit" disabled={!link.trim() || isReading} className={`${primaryBtnCls} shrink-0`}>
                 Ler documento
               </button>
             </div>
-            <p className="text-xs text-fg-muted">O documento precisa estar compartilhado como "qualquer pessoa com o link".</p>
+            <p className="text-xs leading-[17px] text-fg-muted mt-2">O documento precisa estar compartilhado como "qualquer pessoa com o link".</p>
           </form>
         )}
 
         {isReading && (
           <div role="status" className="flex items-center gap-2 mt-4 text-sm text-fg-muted">
-            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Lendo o documento...
+            <Loader2 className="w-4 h-4 animate-spin text-brand" aria-hidden="true" /> Lendo o documento...
           </div>
         )}
 
         {error && (
-          <div role="alert" className="flex items-start gap-2 mt-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-sm text-rose-300">
+          <div role="alert" className="flex items-start gap-2.5 mt-4 p-3.5 rounded-xl bg-danger-soft text-[13px] font-medium text-danger">
             <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" /> {error}
           </div>
         )}
@@ -417,10 +477,10 @@ export const BulkTasksModal: React.FC = () => {
         {/* Resultado da leitura */}
         {briefing && (
           <div className="mt-5 space-y-3">
-            <div className="flex items-start gap-2 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-              <CheckCircle2 className="w-4 h-4 mt-0.5 text-emerald-400 shrink-0" aria-hidden="true" />
+            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-panel">
+              <CheckCircle2 className="w-4 h-4 mt-0.5 text-positive shrink-0" aria-hidden="true" />
               <div className="text-sm min-w-0">
-                <p className="text-emerald-300 font-semibold">
+                <p className="text-white font-semibold">
                   {briefing.demandas.length} {briefing.demandas.length === 1 ? 'demanda encontrada' : 'demandas encontradas'} · {totalVariations} versões de comunicação
                 </p>
                 <p className="text-xs text-fg-muted mt-0.5 break-words">
@@ -430,14 +490,14 @@ export const BulkTasksModal: React.FC = () => {
               </div>
             </div>
 
-            <ul className="max-h-72 overflow-y-auto custom-scrollbar divide-y divide-line border border-line rounded-xl bg-field">
+            <ul className="max-h-72 overflow-y-auto custom-scrollbar divide-y divide-line rounded-[18px] bg-canvas">
               {briefing.demandas.map((d) => (
                 <li key={d.number}>
                   <button
                     type="button"
                     onClick={() => setExpanded(expanded === d.number ? null : d.number)}
                     aria-expanded={expanded === d.number}
-                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-raised transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-panel transition-colors cursor-pointer"
                   >
                     <span className="text-sm text-white font-medium truncate">{d.title.replace(/\s{2,}/g, '  ')}</span>
                     <span className="flex items-center gap-2 shrink-0 text-xs text-fg-muted">
@@ -446,23 +506,11 @@ export const BulkTasksModal: React.FC = () => {
                     </span>
                   </button>
                   {expanded === d.number && (
-                    <pre className="px-3 pb-3 text-xs text-slate-300 whitespace-pre-wrap font-sans leading-relaxed">{d.description}</pre>
+                    <pre className="px-4 pb-3 text-xs text-fg-muted whitespace-pre-wrap font-sans leading-relaxed">{d.description}</pre>
                   )}
                 </li>
               ))}
             </ul>
-
-
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => setStep('settings')}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-brand to-brand-alt text-white text-sm font-semibold hover:opacity-95 transition-opacity cursor-pointer"
-              >
-                Continuar
-              </button>
-            </div>
           </div>
         )}
         </>
@@ -472,19 +520,19 @@ export const BulkTasksModal: React.FC = () => {
         <div className="space-y-5">
           {/* Clientes */}
           <fieldset>
-            <legend className="text-xs font-medium text-slate-200 mb-2">
-              Clientes <span className="text-brand">*</span>
-              <span className="text-fg-muted font-normal"> — escolha um ou mais; valem para todas as tarefas</span>
+            <legend className="text-[13px] leading-[19px] font-medium text-white mb-2">
+              Clientes <span className="text-danger">*</span>
+              <span className="text-xs text-fg-muted font-normal"> — escolha um ou mais; valem para todas as tarefas</span>
             </legend>
-            <div className="relative mb-2">
-              <Search className="w-4 h-4 text-fg-subtle absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <div className="relative mb-3">
+              <Search className="w-[18px] h-[18px] text-fg-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
               <input
                 type="search"
                 value={clientSearch}
                 onChange={(e) => setClientSearch(e.target.value)}
                 placeholder="Buscar cliente"
                 aria-label="Buscar cliente"
-                className="w-full pl-9 pr-3 py-2 bg-field border border-line rounded-xl text-sm text-white"
+                className={`${fieldCls} !py-2.5 pl-10`}
               />
             </div>
             <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto custom-scrollbar">
@@ -500,11 +548,11 @@ export const BulkTasksModal: React.FC = () => {
                     onClick={() =>
                       setSelectedClientIds((prev) => (prev.includes(c.id) ? prev.filter((id) => id !== c.id) : [...prev, c.id]))
                     }
-                    className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
-                      active ? 'bg-brand text-white border-brand' : 'bg-field text-slate-300 border-line hover:border-line-hover'
+                    className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[13px] leading-[19px] font-medium border transition-colors cursor-pointer ${
+                      active ? 'bg-brand-gradient text-white border-transparent' : 'bg-canvas text-white border-line hover:border-line-hover'
                     }`}
                   >
-                    {active && <Check className="w-3 h-3" aria-hidden="true" />}
+                    {active && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
                     {c.name}
                   </button>
                 );
@@ -512,11 +560,11 @@ export const BulkTasksModal: React.FC = () => {
             </div>
           </fieldset>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 gap-y-5">
             {/* Prazo */}
             <div>
-              <label htmlFor="bulk-due" className="block text-xs font-medium text-slate-200 mb-1.5">
-                Prazo previsto <span className="text-brand">*</span>
+              <label htmlFor="bulk-due" className={labelCls}>
+                Prazo previsto <span className="text-danger">*</span>
               </label>
               <input
                 id="bulk-due"
@@ -524,34 +572,37 @@ export const BulkTasksModal: React.FC = () => {
                 value={dueValue}
                 onChange={(e) => setDueValue(e.target.value)}
                 style={{ colorScheme: 'dark' }}
-                className="w-full h-11 px-3 bg-field border border-line rounded-xl text-sm font-semibold text-white tabular-nums"
+                className={`${fieldCls} tabular-nums`}
               />
             </div>
             {/* Coluna */}
             <div>
-              <label htmlFor="bulk-status" className="block text-xs font-medium text-slate-200 mb-1.5">
+              <label htmlFor="bulk-status" className={labelCls}>
                 Coluna inicial
               </label>
-              <select
-                id="bulk-status"
-                value={effectiveStatusId}
-                onChange={(e) => setStatusId(e.target.value)}
-                className="w-full h-11 px-3 bg-field border border-line rounded-xl text-sm font-semibold text-white"
-              >
-                {spineStatuses.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="bulk-status"
+                  value={effectiveStatusId}
+                  onChange={(e) => setStatusId(e.target.value)}
+                  className={`${fieldCls} appearance-none pr-10 cursor-pointer`}
+                >
+                  {spineStatuses.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-5 h-5 text-white absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+              </div>
             </div>
           </div>
 
           {/* Responsáveis por faixa de demandas */}
           <fieldset>
-            <legend className="text-xs font-medium text-slate-200 mb-2">
+            <legend className="text-[13px] leading-[19px] font-medium text-white mb-2">
               Responsáveis por faixa
-              <span className="text-fg-muted font-normal"> — opcional; use o número da demanda (de {briefing.demandas[0]?.number} a {briefing.demandas[briefing.demandas.length - 1]?.number})</span>
+              <span className="text-xs text-fg-muted font-normal"> — opcional; use o número da demanda (de {briefing.demandas[0]?.number} a {briefing.demandas[briefing.demandas.length - 1]?.number})</span>
             </legend>
             <div className="space-y-2">
               {rangeStates.map((r, idx) => {
@@ -567,7 +618,7 @@ export const BulkTasksModal: React.FC = () => {
                         onChange={(e) => setRanges((prev) => prev.map((x) => (x.id === r.id ? { ...x, from: e.target.value } : x)))}
                         aria-label={`Faixa ${idx + 1}: primeira demanda`}
                         placeholder="De"
-                        className="w-20 h-10 px-3 bg-field border border-line rounded-xl text-sm text-white tabular-nums"
+                        className={`${fieldCls} !w-20 tabular-nums`}
                       />
                       <span className="text-xs text-fg-muted">a</span>
                       <input
@@ -578,51 +629,54 @@ export const BulkTasksModal: React.FC = () => {
                         onChange={(e) => setRanges((prev) => prev.map((x) => (x.id === r.id ? { ...x, to: e.target.value } : x)))}
                         aria-label={`Faixa ${idx + 1}: última demanda`}
                         placeholder="Até"
-                        className="w-20 h-10 px-3 bg-field border border-line rounded-xl text-sm text-white tabular-nums"
+                        className={`${fieldCls} !w-20 tabular-nums`}
                       />
                       <span className="text-xs text-fg-muted">→</span>
-                      <select
-                        value={r.employeeId}
-                        onChange={(e) => setRanges((prev) => prev.map((x) => (x.id === r.id ? { ...x, employeeId: e.target.value } : x)))}
-                        aria-label={`Faixa ${idx + 1}: designer ou videomaker`}
-                        className="flex-1 min-w-[160px] h-10 px-3 bg-field border border-line rounded-xl text-sm text-white"
-                      >
-                        <option value="">Designer / Videomaker</option>
-                        {creatives.map((e) => (
-                          <option key={e.id} value={e.id}>
-                            {e.name}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="relative flex-1 min-w-[160px]">
+                        <select
+                          value={r.employeeId}
+                          onChange={(e) => setRanges((prev) => prev.map((x) => (x.id === r.id ? { ...x, employeeId: e.target.value } : x)))}
+                          aria-label={`Faixa ${idx + 1}: designer ou videomaker`}
+                          className={`${fieldCls} appearance-none pr-10 cursor-pointer`}
+                        >
+                          <option value="">Designer / Videomaker</option>
+                          {creatives.map((e) => (
+                            <option key={e.id} value={e.id}>
+                              {e.name}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="w-5 h-5 text-white absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                      </div>
                       {covered !== null && <span className="text-xs text-fg-muted tabular-nums">{covered} {covered === 1 ? 'demanda' : 'demandas'}</span>}
                       {ranges.length > 1 && (
                         <button
                           type="button"
                           onClick={() => setRanges((prev) => prev.filter((x) => x.id !== r.id))}
                           aria-label={`Remover faixa ${idx + 1}`}
-                          className="p-2 text-fg-muted hover:text-white rounded-lg hover:bg-raised cursor-pointer"
+                          className="w-9 h-9 inline-flex items-center justify-center text-fg-muted hover:text-white rounded-full hover:bg-panel transition-colors cursor-pointer"
                         >
                           <X className="w-4 h-4" aria-hidden="true" />
                         </button>
                       )}
                     </div>
-                    {r.error && <p role="alert" className="text-xs text-rose-300 mt-1">{r.error}</p>}
+                    {r.error && <p role="alert" className="text-xs text-danger mt-1">{r.error}</p>}
                   </div>
                 );
               })}
-              {overlapError && <p role="alert" className="text-xs text-rose-300">{overlapError}</p>}
+              {overlapError && <p role="alert" className="text-xs text-danger">{overlapError}</p>}
               <button
                 type="button"
                 onClick={() => setRanges((prev) => [...prev, { id: nextRangeId.current++, from: '', to: '', employeeId: '' }])}
-                className="flex items-center gap-1.5 text-xs font-semibold text-brand hover:text-white transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 -ml-1 rounded-full text-[13px] font-semibold text-white hover:bg-panel transition-colors cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Adicionar faixa
+                <Plus className="w-4 h-4" aria-hidden="true" /> Adicionar faixa
               </button>
             </div>
           </fieldset>
 
           {/* Resumo */}
-          <div className="p-3 rounded-xl bg-field border border-line text-sm space-y-1">
+          <div className="p-4 rounded-[18px] bg-canvas text-sm space-y-1">
             <p className="text-white">
               <span className="font-semibold tabular-nums">{batch.length}</span> {batch.length === 1 ? 'tarefa será criada' : 'tarefas serão criadas'}
               {category ? <span className="text-fg-muted"> para {category}</span> : null}
@@ -634,12 +688,12 @@ export const BulkTasksModal: React.FC = () => {
               </p>
             )}
             {skipped > 0 && (
-              <p className="text-xs text-amber-300">
+              <p className="text-xs text-gold">
                 {skipped} {skipped === 1 ? 'demanda já existe' : 'demandas já existem'} com este cliente e serão ignoradas.
               </p>
             )}
             <label className="flex items-center gap-2 text-xs text-fg-muted pt-1 cursor-pointer">
-              <input type="checkbox" checked={testOnly} onChange={(e) => setTestOnly(e.target.checked)} />
+              <input type="checkbox" checked={testOnly} onChange={(e) => setTestOnly(e.target.checked)} className="accent-brand" />
               Criar só as 2 primeiras, como teste
             </label>
           </div>
@@ -647,79 +701,43 @@ export const BulkTasksModal: React.FC = () => {
           {isCreating && (
             <div role="status" className="space-y-1.5">
               <div className="flex items-center gap-2 text-sm text-fg-muted">
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Criando tarefas... {progress.done} de {progress.total}
+                <Loader2 className="w-4 h-4 animate-spin text-brand" aria-hidden="true" /> Criando tarefas... {progress.done} de {progress.total}
               </div>
-              <div className="h-1.5 bg-raised rounded-full overflow-hidden">
+              <div className="h-1.5 bg-canvas rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-brand to-brand-alt transition-all"
+                  className="h-full bg-brand-gradient transition-all"
                   style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }}
                 />
               </div>
             </div>
           )}
-
-          <div className="flex items-center justify-between pt-1">
-            <button
-              type="button"
-              onClick={() => setStep('document')}
-              disabled={isCreating}
-              className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-300 hover:text-white bg-raised hover:bg-line border border-line transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              Voltar
-            </button>
-            <button
-              type="button"
-              onClick={createTasks}
-              disabled={!canCreate || isCreating}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-brand to-brand-alt text-white text-sm font-semibold hover:opacity-95 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-            >
-              {batch.length > 0 ? `Criar ${batch.length} ${batch.length === 1 ? 'tarefa' : 'tarefas'}` : 'Criar tarefas'}
-            </button>
-          </div>
         </div>
       )}
 
       {step === 'result' && outcome && (
-        <div className="space-y-4">
+        <div
+          role="status"
+          className="flex items-start gap-3 p-4 rounded-[18px] bg-panel"
+        >
           <div
-            role="status"
-            className={`flex items-start gap-2 p-4 rounded-xl border ${
-              outcome.failed > 0 ? 'bg-amber-500/10 border-amber-500/20' : 'bg-emerald-500/10 border-emerald-500/20'
+            className={`w-11 h-11 rounded-[14px] flex items-center justify-center shrink-0 ${
+              outcome.failed > 0 ? 'bg-canvas text-gold' : 'bg-brand-gradient text-white'
             }`}
           >
             {outcome.failed > 0 ? (
-              <AlertTriangle className="w-5 h-5 text-amber-400 mt-0.5 shrink-0" aria-hidden="true" />
+              <AlertTriangle className="w-5 h-5" aria-hidden="true" />
             ) : (
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 mt-0.5 shrink-0" aria-hidden="true" />
+              <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
             )}
-            <div className="text-sm">
-              <p className="text-white font-semibold">
-                {outcome.createdIds.length > 0
-                  ? `${outcome.createdIds.length} ${outcome.createdIds.length === 1 ? 'tarefa criada' : 'tarefas criadas'}`
-                  : 'Nenhuma tarefa no quadro'}
-              </p>
-              {outcome.failed > 0 && <p className="text-amber-300 mt-0.5">{outcome.failed} não puderam ser salvas. Tente importar de novo: as que já existem serão ignoradas.</p>}
-              {outcome.skipped > 0 && <p className="text-fg-muted mt-0.5">{outcome.skipped} já existiam e foram ignoradas.</p>}
-            </div>
           </div>
-
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={undoImport}
-              disabled={outcome.createdIds.length === 0 || isUndoing}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-rose-300 hover:text-rose-200 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 transition-colors disabled:opacity-40 cursor-pointer"
-            >
-              {isUndoing ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Undo2 className="w-4 h-4" aria-hidden="true" />}
-              Desfazer importação
-            </button>
-            <button
-              type="button"
-              onClick={close}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-brand to-brand-alt text-white text-sm font-semibold hover:opacity-95 transition-opacity cursor-pointer"
-            >
-              Concluir
-            </button>
+          <div className="text-sm min-w-0">
+            <p className="text-[15px] leading-[22px] text-white font-semibold">
+              {outcome.createdIds.length > 0
+                ? `${outcome.createdIds.length} ${outcome.createdIds.length === 1 ? 'tarefa criada' : 'tarefas criadas'}`
+                : 'Nenhuma tarefa no quadro'}
+            </p>
+            {outcome.failed > 0 && <p className="text-gold mt-0.5">{outcome.failed} não puderam ser salvas. Tente importar de novo: as que já existem serão ignoradas.</p>}
+            {outcome.skipped > 0 && <p className="text-fg-muted mt-0.5">{outcome.skipped} já existiam e foram ignoradas.</p>}
           </div>
         </div>
       )}

@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { FilePlus2, Layers } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronRight, List, Plus, SquareKanban } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { useApp } from '../../context/AppContext';
 
@@ -9,20 +9,23 @@ const OPTIONS = [
     id: 'single',
     title: 'Nova tarefa',
     description: 'Cria uma demanda preenchendo os campos, como sempre.',
-    Icon: FilePlus2,
+    Icon: SquareKanban,
   },
   {
     key: '2',
     id: 'bulk',
     title: 'Tarefas em massa',
-    description: 'Envia um documento (link ou arquivo .docx) e cria várias demandas de uma vez.',
-    Icon: Layers,
+    description: 'Cria várias demandas de uma vez a partir de um documento.',
+    Icon: List,
   },
 ] as const;
 
 /** Aparece ao clicar em "Nova tarefa": escolhe entre criar uma tarefa ou importar várias de um documento. */
 export const NewTaskChooserModal: React.FC = () => {
   const { isNewTaskChooserOpen, setIsNewTaskChooserOpen, openClassicNewTask, openBulkTasks } = useApp();
+
+  // Opção em destaque (Figma: a primeira já aparece marcada; passar o mouse ou o foco troca)
+  const [highlighted, setHighlighted] = useState<(typeof OPTIONS)[number]['id']>('single');
 
   const choose = (id: (typeof OPTIONS)[number]['id']) => (id === 'single' ? openClassicNewTask() : openBulkTasks());
 
@@ -46,26 +49,41 @@ export const NewTaskChooserModal: React.FC = () => {
       onClose={() => setIsNewTaskChooserOpen(false)}
       title="Criar demandas"
       description="Como você quer criar?"
-      size="md"
+      icon={<Plus />}
+      size="lg"
+      className="sm:max-w-[600px]"
     >
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {OPTIONS.map(({ key, id, title, description, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => choose(id)}
-            className="group text-left p-4 rounded-2xl bg-field border border-line hover:border-line-hover hover:bg-raised transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-brand"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-10 h-10 rounded-xl bg-brand/10 text-brand flex items-center justify-center group-hover:bg-brand group-hover:text-white transition-colors">
+      <div className="flex flex-col gap-4">
+        {OPTIONS.map(({ key, id, title, description, Icon }) => {
+          const active = highlighted === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => choose(id)}
+              onMouseEnter={() => setHighlighted(id)}
+              onFocus={() => setHighlighted(id)}
+              aria-keyshortcuts={key}
+              title={`Atalho: ${key}`}
+              className={`flex items-center gap-4 w-full text-left p-[18px] rounded-[18px] border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-brand ${
+                active ? 'bg-brand-soft border-brand' : 'bg-canvas border-line'
+              }`}
+            >
+              <span
+                className={`w-11 h-11 rounded-[14px] flex items-center justify-center shrink-0 transition-colors ${
+                  active ? 'bg-brand-gradient text-white' : 'bg-panel text-brand'
+                }`}
+              >
                 <Icon className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <kbd className="text-xs text-fg-subtle border border-line rounded px-1.5 py-0.5">{key}</kbd>
-            </div>
-            <h3 className="text-sm font-semibold text-white">{title}</h3>
-            <p className="text-xs text-fg-muted mt-1 leading-relaxed">{description}</p>
-          </button>
-        ))}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm leading-[21px] font-semibold text-white">{title}</span>
+                <span className="block text-[13px] leading-[19px] font-medium text-fg-muted mt-0.5">{description}</span>
+              </span>
+              <ChevronRight className="w-5 h-5 text-white shrink-0" aria-hidden="true" />
+            </button>
+          );
+        })}
       </div>
     </Modal>
   );

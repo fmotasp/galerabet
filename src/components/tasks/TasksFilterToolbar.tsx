@@ -1,9 +1,10 @@
 import React from 'react';
-import { Users, Star, ChevronDown, Check, CheckCircle2, Plus } from 'lucide-react';
+import { Users, Star, ChevronDown, Check, Filter } from 'lucide-react';
 import { Employee } from '../../types';
 import { CurrentUserType } from '../../context/AuthContext';
 import { isDesignerOrVideomaker } from '../../lib/taskUtils';
 import { useDropdownA11y } from '../../hooks/useDropdownA11y';
+import { SectionLabel } from '../ui';
 
 export interface RegisteredClient {
   id: string;
@@ -33,12 +34,45 @@ export interface TasksFilterToolbarProps {
 
   showDoneColumn: boolean;
   onShowDoneColumnToggle: () => void;
+  /** A chave "Exibir concluídas" só age nas colunas do quadro; na lista ela fica oculta. */
+  showDoneColumnToggle?: boolean;
 
   totalFilteredTasks: number;
 }
 
+/** Marca do cliente na pílula: logo pequeno quando existe, senão a bolinha na cor do cliente. */
+const ClientMark: React.FC<{ client: RegisteredClient }> = ({ client }) => {
+  const [failed, setFailed] = React.useState(false);
+  if (client.icon && !failed) {
+    return (
+      <img
+        src={client.icon}
+        alt=""
+        aria-hidden="true"
+        className="w-4 h-4 rounded-full object-contain shrink-0"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="w-2 h-2 rounded-full shrink-0"
+      style={{ backgroundColor: client.color || 'var(--color-fg-muted)' }}
+    />
+  );
+};
+
+// Item de lista dentro dos menus suspensos (cliente e responsável)
+const menuItemClass = (selected: boolean) =>
+  `w-full text-left flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-brand ${
+    selected ? 'bg-brand-soft text-white' : 'text-fg-muted hover:bg-panel hover:text-white'
+  }`;
+
+const menuSearchClass =
+  'w-full h-9 px-3 bg-field border border-line rounded-xl text-[13px] text-white placeholder:text-fg-subtle focus:outline-none focus:border-brand transition-colors';
+
 export const TasksFilterToolbar: React.FC<TasksFilterToolbarProps> = React.memo(({
-  onNewTask,
   registeredClients,
   selectedClient,
   onClientChange,
@@ -53,95 +87,85 @@ export const TasksFilterToolbar: React.FC<TasksFilterToolbarProps> = React.memo(
   currentUser,
   showDoneColumn,
   onShowDoneColumnToggle,
+  showDoneColumnToggle = true,
   totalFilteredTasks,
 }) => {
   const [isClientDropdownOpen, setIsClientDropdownOpen] = React.useState(false);
   useDropdownA11y(isClientDropdownOpen, () => setIsClientDropdownOpen(false));
   const [clientFilterSearch, setClientFilterSearch] = React.useState('');
 
+  const selectedClientObj = registeredClients.find((c) => c.id === selectedClient);
+  const selectedEmployee =
+    selectedMember !== 'all' && selectedMember !== 'mine' ? employees.find((e) => e.id === selectedMember) : undefined;
+  const memberLabel =
+    selectedMember === 'mine'
+      ? 'Minhas atividades'
+      : selectedEmployee
+      ? selectedEmployee.name
+      : 'Filtros';
+  const hasMemberFilter = selectedMember !== 'all' && memberLabel !== 'Filtros';
+
   return (
-    <div className="flex flex-row items-center justify-between gap-2 md:gap-3 w-full relative z-40">
-      <div className="flex flex-row items-center gap-2 md:gap-3 w-auto min-w-0 flex-1 md:flex-none">
-        {/* Client Filter (Responsive) */}
-        <div className="flex flex-row items-center gap-2 flex-1 md:flex-none">
-        <div className="relative md:hidden flex-1">
-          <button aria-haspopup="true" aria-expanded={isClientDropdownOpen}
+    <div className="flex flex-row items-center justify-between gap-3 w-full relative z-40">
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        {/* Celular: clientes num menu suspenso */}
+        <div className="relative md:hidden flex-1 min-w-0">
+          <button
+            aria-haspopup="true"
+            aria-expanded={isClientDropdownOpen}
             type="button"
             onClick={() => setIsClientDropdownOpen(!isClientDropdownOpen)}
-            className="flex items-center justify-between w-full md:min-w-[160px] h-10 gap-1.5 md:gap-2.5 bg-canvas hover:bg-chip border border-white/5 text-white rounded-xl px-2 md:px-3.5 text-[11px] md:text-xs font-bold transition-all active:scale-98 cursor-pointer whitespace-nowrap overflow-hidden"
+            className="flex items-center justify-between w-full h-10 gap-2 bg-surface text-white rounded-full px-3.5 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap overflow-hidden"
           >
-            <div className="flex items-center gap-2 truncate">
-              {selectedClient === 'all' ? (
-                <span>Todos os Clientes</span>
+            <span className="flex items-center gap-2 truncate">
+              {selectedClientObj ? (
+                <>
+                  <ClientMark client={selectedClientObj} />
+                  <span className="truncate">{selectedClientObj.name}</span>
+                </>
               ) : (
-                (() => {
-                  const client = registeredClients.find(c => c.id === selectedClient);
-                  if (!client) return <span>Todos os Clientes</span>;
-                  return (
-                    <>
-                      {client.icon ? (
-                        <img
-                          src={client.icon}
-                          alt={client.name}
-                          className="w-4 h-4 rounded-md object-contain shrink-0"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                        />
-                      ) : (
-                        <span
-                          className="w-4 h-4 rounded-md flex items-center justify-center text-[11px] font-semibold text-white shrink-0"
-                          style={{ backgroundColor: client.color }}
-                        >
-                          {client.name.substring(0, 1).toUpperCase()}
-                        </span>
-                      )}
-                      <span className="truncate max-w-[100px]">{client.name}</span>
-                    </>
-                  );
-                })()
+                <span>Todos os clientes</span>
               )}
-            </div>
-            <ChevronDown className={`w-3.5 h-3.5 text-fg-muted transition-transform duration-200 ${isClientDropdownOpen ? 'rotate-180 text-brand' : ''}`} />
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-fg-muted shrink-0 transition-transform duration-200 ${isClientDropdownOpen ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
           </button>
 
           {isClientDropdownOpen && (
             <>
+              <div className="fixed inset-0 z-40" onClick={() => setIsClientDropdownOpen(false)} />
               <div
-                className="fixed inset-0 z-40"
-                onClick={() => setIsClientDropdownOpen(false)}
-              />
-              <div data-menu className="absolute left-0 top-full mt-2 w-64 bg-raised rounded-2xl border border-white/5 shadow-2xl p-2.5 z-50 animate-in fade-in zoom-in-95 duration-150">
-                <div className="relative mb-2 px-1">
+                data-menu
+                className="absolute left-0 top-full mt-2 w-64 bg-raised rounded-2xl border border-line shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-150"
+              >
+                <div className="mb-2">
                   <input
                     type="text"
                     placeholder="Buscar cliente..."
                     value={clientFilterSearch}
                     onChange={(e) => setClientFilterSearch(e.target.value)}
-                    className="w-full p-2 bg-surface border border-white/5 rounded-xl text-xs text-white placeholder-slate-500 font-medium focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30 transition-all"
+                    className={menuSearchClass}
                   />
                 </div>
-                
-                <div className="space-y-1 max-h-64 overflow-y-auto pr-1">
+
+                <div className="space-y-0.5 max-h-64 overflow-y-auto">
                   <div
                     onClick={() => {
                       onClientChange('all');
                       setIsClientDropdownOpen(false);
                     }}
-                    className={`flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all ${
-                      selectedClient === 'all'
-                        ? 'bg-brand/15 text-brand font-bold border border-brand/30'
-                        : 'text-fg-muted hover:bg-line hover:text-white'
-                    }`}
+                    className={menuItemClass(selectedClient === 'all')}
                   >
-                    <span className="text-xs font-semibold">Todos os Clientes</span>
-                    {selectedClient === 'all' && <Check className="w-3.5 h-3.5 text-brand stroke-[3]" />}
+                    <span className="text-[13px] font-medium">Todos os clientes</span>
+                    {selectedClient === 'all' && <Check className="w-4 h-4 text-brand" aria-hidden="true" />}
                   </div>
-                  
-                  <div className="h-px bg-white/5 my-1.5" />
+
+                  <div className="h-px bg-line my-1.5" />
 
                   {registeredClients
-                    .filter(c => c.name.toLowerCase().includes(clientFilterSearch.toLowerCase()))
+                    .filter((c) => c.name.toLowerCase().includes(clientFilterSearch.toLowerCase()))
                     .map((client) => {
                       const isSelected = selectedClient === client.id;
                       return (
@@ -151,255 +175,13 @@ export const TasksFilterToolbar: React.FC<TasksFilterToolbarProps> = React.memo(
                             onClientChange(isSelected ? 'all' : client.id);
                             setIsClientDropdownOpen(false);
                           }}
-                          className={`flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all ${
-                            isSelected
-                              ? 'bg-brand/15 text-brand font-bold border border-brand/30'
-                              : 'text-fg-muted hover:bg-line hover:text-white'
-                          }`}
+                          className={menuItemClass(isSelected)}
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            {client.icon ? (
-                              <img
-                                src={client.icon}
-                                alt={client.name}
-                                className="w-5 h-5 rounded-md object-contain shrink-0"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = 'none';
-                                }}
-                              />
-                            ) : (
-                              <span
-                                className="w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-semibold text-white shrink-0"
-                                style={{ backgroundColor: client.color }}
-                              >
-                                {client.name.substring(0, 1).toUpperCase()}
-                              </span>
-                            )}
-                            <span className="text-xs font-semibold truncate">{client.name}</span>
-                          </div>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-brand stroke-[3] shrink-0" />}
-                        </div>
-                      );
-                  })}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-
-          {/* Desktop Filter (Icon Buttons) */}
-          <div className="hidden md:flex flex-nowrap items-center bg-canvas p-1 rounded-xl gap-1 border border-white/5 overflow-x-auto min-w-0 [scrollbar-hide::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-            <button
-              onClick={() => onClientChange('all')}
-              aria-label="Filtrar por todos os clientes"
-              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                selectedClient === 'all'
-                  ? 'bg-gradient-to-r from-brand to-brand-alt text-white shadow-xs'
-                  : 'text-slate-300 hover:text-white hover:bg-chip'
-              }`}
-              title="Todos os Clientes"
-            >
-              Todos
-            </button>
-
-            {registeredClients.map((client) => {
-              const isSelected = selectedClient === client.id;
-              return (
-                <button
-                  key={client.id}
-                  onClick={() => onClientChange(isSelected ? 'all' : client.id)}
-                  aria-label={`Filtrar por cliente ${client.name}`}
-                  className={`flex items-center shrink-0 gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-gradient-to-r from-brand to-brand-alt text-white shadow-xs'
-                      : 'text-slate-300 hover:text-white hover:bg-chip'
-                  }`}
-                  title={`Filtrar por ${client.name}`}
-                >
-                  {client.icon ? (
-                    <img
-                      src={client.icon}
-                      alt={client.name}
-                      className="w-4 h-4 rounded-md object-contain shrink-0 drop-shadow-xs"
-                      onError={(e) => {
-                        const target = e.currentTarget;
-                        target.style.display = 'none';
-                        const parent = target.parentElement;
-                        if (parent && !parent.querySelector('.client-fallback-badge')) {
-                          const span = document.createElement('span');
-                          span.className = 'client-fallback-badge w-4 h-4 rounded-md flex items-center justify-center text-[11px] font-semibold text-white shrink-0';
-                          span.style.backgroundColor = client.color || '#10B981';
-                          span.textContent = client.name.substring(0, 1).toUpperCase();
-                          parent.insertBefore(span, target);
-                        }
-                      }}
-                    />
-                  ) : (
-                    <span
-                      className="w-4 h-4 rounded-md flex items-center justify-center text-[11px] font-semibold text-white shrink-0"
-                      style={{ backgroundColor: client.color }}
-                    >
-                      {client.name.substring(0, 1).toUpperCase()}
-                    </span>
-                  )}
-                  <span className="truncate max-w-[100px] hidden lg:block">{client.name}</span>
-                </button>
-              );
-            })}
-          </div>
-
-        </div>
-
-        {/* Custom Modern Member Filter Dropdown */}
-        <div className="relative flex-1 md:flex-none">
-          <button
-            type="button"
-            onClick={onMemberDropdownToggle}
-            className="flex items-center justify-between md:justify-start w-full h-10 gap-1.5 md:gap-2.5 bg-canvas hover:bg-chip border border-white/5 text-white rounded-xl px-2 md:px-3.5 text-[11px] md:text-xs font-bold transition-all active:scale-98 cursor-pointer whitespace-nowrap overflow-hidden"
-          >
-            {selectedMember === 'all' && (
-              <div className="flex items-center gap-2">
-                <Users className="w-3.5 h-3.5 text-brand" />
-                <span>Todos os Membros</span>
-              </div>
-            )}
-            {selectedMember === 'mine' && (
-              <div className="flex items-center gap-2 text-brand">
-                <Star className="w-3.5 h-3.5 fill-brand text-brand" />
-                <span>Minhas Atividades</span>
-              </div>
-            )}
-            {selectedMember !== 'all' && selectedMember !== 'mine' && (() => {
-              const emp = employees.find((e) => e.id === selectedMember);
-              if (!emp) return <span>Todos os Membros</span>;
-              return (
-                <div className="flex items-center gap-2">
-                  {emp.avatarUrl ? (
-                    <img src={emp.avatarUrl} alt={emp.name} className="w-4 h-4 rounded-full object-cover" />
-                  ) : (
-                    <div className="w-4 h-4 rounded-full bg-line border border-white/5 text-[11px] font-semibold flex items-center justify-center text-brand">
-                      {emp.initials}
-                    </div>
-                  )}
-                  <span className="truncate max-w-[140px]">{emp.name}</span>
-                </div>
-              );
-            })()}
-            <ChevronDown className={`w-3.5 h-3.5 text-fg-muted transition-transform duration-200 ${isMemberDropdownOpen ? 'rotate-180 text-brand' : ''}`} />
-          </button>
-
-          {isMemberDropdownOpen && (
-            <>
-              <div
-                className="fixed inset-0 z-40"
-                onClick={onMemberDropdownClose}
-              />
-              <div className="absolute left-0 top-full mt-2 w-72 bg-raised rounded-2xl border border-white/5 shadow-2xl p-2.5 z-50 animate-in fade-in zoom-in-95 duration-150">
-                {/* Search Member */}
-                <div className="relative mb-2 px-1">
-                  <input
-                    type="text"
-                    placeholder="Buscar membro..."
-                    value={memberFilterSearch}
-                    onChange={(e) => onMemberFilterSearchChange(e.target.value)}
-                    className="w-full p-2 bg-surface border border-white/5 rounded-xl text-xs text-white placeholder-slate-500 font-medium focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30 transition-all"
-                  />
-                </div>
-
-                <div className="space-y-1 max-h-64 overflow-y-auto pr-1">
-                  {/* All option */}
-                  <div
-                    onClick={() => {
-                      onMemberChange('all');
-                      onMemberDropdownClose();
-                    }}
-                    className={`flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all ${
-                      selectedMember === 'all'
-                        ? 'bg-brand/15 text-brand font-bold border border-brand/30'
-                        : 'text-fg-muted hover:bg-line hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-6 h-6 rounded-full bg-line flex items-center justify-center text-brand">
-                        <Users className="w-3.5 h-3.5" />
-                      </div>
-                      <span className="text-xs font-semibold">Todos os Membros</span>
-                    </div>
-                    {selectedMember === 'all' && <Check className="w-3.5 h-3.5 text-brand stroke-[3]" />}
-                  </div>
-
-                  {/* Mine option */}
-                  <div
-                    onClick={() => {
-                      onMemberChange('mine');
-                      onMemberDropdownClose();
-                    }}
-                    className={`flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all ${
-                      selectedMember === 'mine'
-                        ? 'bg-brand/15 text-brand font-bold border border-brand/30'
-                        : 'text-fg-muted hover:bg-line hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-6 h-6 rounded-full bg-brand/20 flex items-center justify-center text-brand">
-                        <Star className="w-3.5 h-3.5 fill-brand" />
-                      </div>
-                      <div className="truncate">
-                        <span className="text-xs font-semibold block">Minhas Atividades</span>
-                        <span className="text-[11px] text-brand/80 block">
-                          {currentUser?.name || currentUser?.username || 'Minhas Tarefas'}
-                        </span>
-                      </div>
-                    </div>
-                    {selectedMember === 'mine' && <Check className="w-3.5 h-3.5 text-brand stroke-[3]" />}
-                  </div>
-
-                  <div className="h-px bg-white/5 my-1.5" />
-
-                  {/* Employees list: apenas Designers e Videomakers */}
-                  {employees
-                    .filter((emp) => isDesignerOrVideomaker(emp))
-                    .filter((emp) =>
-                      emp.name.toLowerCase().includes(memberFilterSearch.toLowerCase()) ||
-                      (emp.role && emp.role.toLowerCase().includes(memberFilterSearch.toLowerCase()))
-                    )
-                    .map((emp) => {
-                      const isSelected = selectedMember === emp.id;
-                      return (
-                        <div
-                          key={emp.id}
-                          onClick={() => {
-                            onMemberChange(emp.id);
-                            onMemberDropdownClose();
-                          }}
-                          className={`flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all ${
-                            isSelected
-                              ? 'bg-brand/15 text-brand font-bold border border-brand/30'
-                              : 'text-fg-muted hover:bg-line hover:text-white'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            {emp.avatarUrl ? (
-                              <img
-                                src={emp.avatarUrl}
-                                alt={emp.name}
-                                className="w-6 h-6 rounded-full object-cover shrink-0"
-                              />
-                            ) : (
-                              <div className="w-6 h-6 rounded-full bg-line text-brand font-semibold text-[11px] flex items-center justify-center shrink-0">
-                                {emp.initials}
-                              </div>
-                            )}
-                            <div className="min-w-0">
-                              <span className="text-xs font-semibold block truncate">
-                                {emp.name}
-                              </span>
-                              <span className="text-[11px] text-fg-muted block truncate">
-                                {emp.role || 'Membro'}
-                              </span>
-                            </div>
-                          </div>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-brand stroke-[3] shrink-0" />}
+                          <span className="flex items-center gap-2 min-w-0">
+                            <ClientMark client={client} />
+                            <span className="text-[13px] font-medium truncate">{client.name}</span>
+                          </span>
+                          {isSelected && <Check className="w-4 h-4 text-brand shrink-0" aria-hidden="true" />}
                         </div>
                       );
                     })}
@@ -408,33 +190,193 @@ export const TasksFilterToolbar: React.FC<TasksFilterToolbarProps> = React.memo(
             </>
           )}
         </div>
-      </div>
 
-      
-
-      <div className="hidden md:flex items-center gap-3 shrink-0">
-        {/* Toggle Switch para Exibir/Ocultar Coluna de Concluídas */}
-        
-          <button aria-label="Exibir Concluídas"
-            id="toggle-done-column" title="Exibir Concluídas"
+        {/* Computador: pílulas de cliente */}
+        <div className="hidden md:flex flex-nowrap items-center gap-2 overflow-x-auto min-w-0 no-scrollbar">
+          <button
             type="button"
-            role="switch"
-            aria-checked={showDoneColumn}
-            onClick={onShowDoneColumnToggle}
-            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-              showDoneColumn ? 'bg-emerald-500' : 'bg-line-hover'
+            onClick={() => onClientChange('all')}
+            aria-label="Filtrar por todos os clientes"
+            aria-pressed={selectedClient === 'all'}
+            className={`shrink-0 rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              selectedClient === 'all' ? 'bg-ink text-on-ink' : 'bg-surface text-white hover:bg-line'
             }`}
           >
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out ${
-                showDoneColumn ? 'translate-x-4' : 'translate-x-0'
-              }`}
-            />
+            Todos os clientes
           </button>
 
-        <div className="text-xs text-slate-400 font-medium hidden sm:block">
-          Exibindo <span className="font-bold text-white">{totalFilteredTasks}</span> tarefas
+          {registeredClients.map((client) => {
+            const isSelected = selectedClient === client.id;
+            return (
+              <button
+                key={client.id}
+                type="button"
+                onClick={() => onClientChange(isSelected ? 'all' : client.id)}
+                aria-label={`Filtrar por cliente ${client.name}`}
+                aria-pressed={isSelected}
+                title={`Filtrar por ${client.name}`}
+                className={`flex items-center shrink-0 gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  isSelected ? 'bg-ink text-on-ink' : 'bg-surface text-white hover:bg-line'
+                }`}
+              >
+                <ClientMark client={client} />
+                <span className="truncate max-w-[140px]">{client.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3 shrink-0">
+        <span className="text-[13px] text-fg-muted hidden lg:block whitespace-nowrap">
+          <span className="font-semibold text-white tabular-nums">{totalFilteredTasks}</span> tarefas
+        </span>
+
+        {/* "Filtros": responsável e coluna de concluídas */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={onMemberDropdownToggle}
+            aria-haspopup="true"
+            aria-expanded={isMemberDropdownOpen}
+            className={`flex items-center gap-2 h-10 px-4 rounded-full border bg-transparent text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap ${
+              hasMemberFilter ? 'border-brand' : 'border-line-strong hover:border-line-hover'
+            }`}
+          >
+            {selectedMember === 'mine' ? (
+              <Star className="w-4 h-4 text-brand fill-current" aria-hidden="true" />
+            ) : (
+              <Filter className={`w-4 h-4 ${hasMemberFilter ? 'text-brand' : ''}`} aria-hidden="true" />
+            )}
+            <span className="truncate max-w-[120px] sm:max-w-[160px]">{memberLabel}</span>
+          </button>
+
+          {isMemberDropdownOpen && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={onMemberDropdownClose} />
+              <div className="absolute right-0 top-full mt-2 w-72 bg-raised rounded-2xl border border-line shadow-2xl p-2 z-50 animate-in fade-in zoom-in-95 duration-150">
+                {/* Coluna de concluídas (só no quadro) */}
+                {showDoneColumnToggle && (<>
+                <div className="flex items-center justify-between gap-3 px-2.5 py-2">
+                  <span className="text-[13px] font-medium text-white">Exibir concluídas</span>
+                  <button
+                    aria-label="Exibir Concluídas"
+                    id="toggle-done-column"
+                    title="Exibir Concluídas"
+                    type="button"
+                    role="switch"
+                    aria-checked={showDoneColumn}
+                    onClick={onShowDoneColumnToggle}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                      showDoneColumn ? 'bg-brand-gradient' : 'bg-line-hover'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition duration-200 ease-in-out ${
+                        showDoneColumn ? 'translate-x-4' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="h-px bg-line my-1.5" />
+                </>)}
+
+                <SectionLabel className="px-2.5 pt-1 pb-2">Responsável</SectionLabel>
+                <div className="mb-2">
+                  <input
+                    type="text"
+                    placeholder="Buscar membro..."
+                    value={memberFilterSearch}
+                    onChange={(e) => onMemberFilterSearchChange(e.target.value)}
+                    className={menuSearchClass}
+                  />
+                </div>
+
+                <div className="space-y-0.5 max-h-64 overflow-y-auto">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onMemberChange('all');
+                      onMemberDropdownClose();
+                    }}
+                    className={menuItemClass(selectedMember === 'all')}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span className="w-6 h-6 rounded-full bg-panel flex items-center justify-center text-fg-muted">
+                        <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
+                      <span className="text-[13px] font-medium">Todos os membros</span>
+                    </span>
+                    {selectedMember === 'all' && <Check className="w-4 h-4 text-brand" aria-hidden="true" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onMemberChange('mine');
+                      onMemberDropdownClose();
+                    }}
+                    className={menuItemClass(selectedMember === 'mine')}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-6 h-6 rounded-full bg-brand-soft flex items-center justify-center text-brand shrink-0">
+                        <Star className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="text-[13px] font-medium block">Minhas atividades</span>
+                        <span className="text-xs text-fg-subtle block truncate">
+                          {currentUser?.name || currentUser?.username || 'Minhas Tarefas'}
+                        </span>
+                      </span>
+                    </span>
+                    {selectedMember === 'mine' && <Check className="w-4 h-4 text-brand" aria-hidden="true" />}
+                  </button>
+
+                  <div className="h-px bg-line my-1.5" />
+
+                  {/* Lista de membros: apenas Designers e Videomakers */}
+                  {employees
+                    .filter((emp) => isDesignerOrVideomaker(emp))
+                    .filter(
+                      (emp) =>
+                        emp.name.toLowerCase().includes(memberFilterSearch.toLowerCase()) ||
+                        (emp.role && emp.role.toLowerCase().includes(memberFilterSearch.toLowerCase()))
+                    )
+                    .map((emp) => {
+                      const isSelected = selectedMember === emp.id;
+                      return (
+                        <button
+                          type="button"
+                          key={emp.id}
+                          onClick={() => {
+                            onMemberChange(emp.id);
+                            onMemberDropdownClose();
+                          }}
+                          className={menuItemClass(isSelected)}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            {emp.avatarUrl ? (
+                              <img src={emp.avatarUrl} alt={emp.name} className="w-6 h-6 rounded-full object-cover shrink-0" />
+                            ) : (
+                              <span className="w-6 h-6 rounded-full bg-brand-gradient text-white font-semibold text-[10px] flex items-center justify-center shrink-0">
+                                {emp.initials}
+                              </span>
+                            )}
+                            <span className="min-w-0">
+                              <span className="text-[13px] font-medium block truncate">{emp.name}</span>
+                              <span className="text-xs text-fg-subtle block truncate">{emp.role || 'Membro'}</span>
+                            </span>
+                          </span>
+                          {isSelected && <Check className="w-4 h-4 text-brand shrink-0" aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

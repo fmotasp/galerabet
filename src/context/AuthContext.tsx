@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import {
   saveLoginArtToIndexedDB,
@@ -182,6 +182,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  // Usuário do Supabase Auth já carregado nesta aba. O Supabase avisa "SIGNED_IN" de novo toda vez
+  // que a aba volta a ficar visível (e "TOKEN_REFRESHED" a cada hora); para o mesmo usuário isso não é
+  // um login novo, então não recarregamos perfil, tarefas, funcionários e projetos.
+  const loadedAuthUserIdRef = useRef<string | null>(null);
+
   // Sincronização em tempo real de sessão do Supabase Auth
   useEffect(() => {
     let isMounted = true;
@@ -208,6 +213,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               setCurrentUserState(null);
               setPendingPasswordChangeUser(appUser);
             } else {
+              loadedAuthUserIdRef.current = session.user.id;
               setCurrentUserState(appUser);
               setPendingPasswordChangeUser(null);
               try {
@@ -229,6 +235,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!isMounted) return;
       try {
         if (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') {
+          const sameUser = !!session?.user?.id && session.user.id === loadedAuthUserIdRef.current;
+          // Voltar para a aba ou renovar o token: mesmo usuário, nada a recarregar
+          if (sameUser && event !== 'USER_UPDATED') return;
           if (session?.user) {
             const appUser = await fetchProfileForAuthUser(session.user);
             if (isMounted && appUser) {
@@ -236,17 +245,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setCurrentUserState(null);
                 setPendingPasswordChangeUser(appUser);
               } else {
+                loadedAuthUserIdRef.current = session.user.id;
                 setCurrentUserState(appUser);
                 setPendingPasswordChangeUser(null);
                 try {
                   localStorage.setItem('spine_logged_user', JSON.stringify(appUser));
                   localStorage.setItem(STORAGE_KEYS.LOGIN_DATE, getTodayDateStr());
-                  window.dispatchEvent(new Event('spine_user_logged_in'));
+                  // Só um login de verdade (outro usuário) recarrega os dados do app
+                  if (!sameUser) window.dispatchEvent(new Event('spine_user_logged_in'));
                 } catch (err) {}
               }
             }
           }
         } else if (event === 'SIGNED_OUT') {
+          loadedAuthUserIdRef.current = null;
           if (isMounted) {
             setCurrentUserState(null);
             setPendingPasswordChangeUser(null);

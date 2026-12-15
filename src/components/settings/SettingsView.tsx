@@ -568,7 +568,7 @@ export const SettingsView: React.FC = () => {
                     updateLoginArtUrl(tempLoginArtUrl);
                     addToast('Arte Salva!', 'A nova imagem da tela de login foi salva com sucesso.', 'success');
                   }}
-                  className="px-5 py-2 bg-gradient-to-r from-brand to-brand-alt hover:opacity-95 text-white rounded-xl text-xs font-bold shadow-sm transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
+                  className="px-5 py-2 bg-gradient-to-r from-brand-alt to-brand hover:opacity-95 text-white rounded-xl text-xs font-bold shadow-sm transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
                   <span>Salvar Imagem</span>
@@ -578,7 +578,7 @@ export const SettingsView: React.FC = () => {
 
             <div className="p-4 bg-brand/10 border border-brand/30 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-pink-200">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-brand text-white flex items-center justify-center shrink-0 shadow-xs">
+                <div className="w-9 h-9 rounded-xl bg-brand-gradient text-white flex items-center justify-center shrink-0 shadow-xs">
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div>
@@ -773,7 +773,7 @@ export const SettingsView: React.FC = () => {
                       setNewCategoryName('');
                     }
                   }}
-                  className="px-6 py-2.5 bg-brand hover:bg-brand-alt text-white rounded-xl text-sm font-bold flex items-center gap-2 transition-all shadow-md"
+                  className="px-6 py-2.5 bg-brand-gradient hover:brightness-110 text-white rounded-xl text-sm font-bold flex items-center gap-2 transition-all shadow-md"
                 >
                   <Plus className="w-4 h-4" /> Adicionar
                 </button>

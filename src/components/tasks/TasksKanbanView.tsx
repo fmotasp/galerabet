@@ -1,14 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  CheckSquare,
-  MessageSquare,
-  Paperclip,
-  Plus,
-  CheckCheck,
-} from 'lucide-react';
+import { Plus, CheckCheck, SquareKanban } from 'lucide-react';
 import { Task, TaskStatus, Project, SpineStatusConfig } from '../../types';
-import { getTaskOverdueDays, isTaskOverdue } from '../../lib/taskDateUtils';
-import { TaskMembersStack } from './TaskMembersStack';
 import { TaskKanbanCard } from './TaskKanbanCard';
 
 export interface TasksKanbanColumn {
@@ -111,6 +103,8 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
     kanbanRef.current.scrollLeft = scrollLeft - walk;
   };
 
+  const draggedTask = draggedTaskId ? filteredTasks.find((t) => t.id === draggedTaskId) : undefined;
+
   return (
     <>
     <div aria-live="polite" role="status" className="sr-only">{liveMessage}</div>
@@ -122,11 +116,16 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
           role="tab"
           aria-selected={col.id === activeMobileId}
           onClick={() => setMobileColumnId(col.id)}
-          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
-            col.id === activeMobileId ? 'bg-brand text-white border-brand' : 'bg-surface text-fg-muted border-line'
+          className={`shrink-0 flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            col.id === activeMobileId ? 'bg-ink text-on-ink' : 'bg-surface text-white'
           }`}
         >
-          {col.label} <span className="opacity-80">{count}</span>
+          <span
+            className={`w-2 h-2 rounded-full bg-current shrink-0 ${col.color}`}
+            style={col.dotColor ? { backgroundColor: col.dotColor } : undefined}
+            aria-hidden="true"
+          />
+          {col.label} <span className="opacity-70 tabular-nums">{count}</span>
         </button>
       ))}
     </div>
@@ -136,7 +135,7 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
       onMouseLeave={handleMouseLeave}
       onMouseUp={handleMouseUp}
       onMouseMove={handleMouseMove}
-      className="flex gap-5 overflow-x-auto pb-4 pt-2 items-start no-scrollbar select-none cursor-grab active:cursor-grabbing w-full h-full min-h-0"
+      className="flex gap-4 overflow-x-auto pb-4 items-start no-scrollbar select-none cursor-grab active:cursor-grabbing w-full flex-1 min-h-0"
     >
       {columns.map((col) => {
         const columnTasks = filteredTasks
@@ -144,33 +143,10 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
           // Última movida/criada primeiro: qualquer mudança de status (arrastar, menu, teclado) vai para o topo
           .sort((a, b) => getTaskNumericTimestamp(b) - getTaskNumericTimestamp(a));
 
-        const isCollapsed = columnTasks.length === 0 && dragOverColumnId !== col.id;
-
-        if (isCollapsed) {
-          return (
-            <div
-              key={col.id}
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.dataTransfer.dropEffect = 'move';
-                if (dragOverColumnId !== col.id) {
-                  setDragOverColumnId(col.id);
-                }
-              }}
-              onClick={() => setIsNewTaskModalOpen(true)}
-              className="hidden sm:flex w-12 shrink-0 min-w-[48px] rounded-2xl bg-surface hover:bg-raised h-[240px] flex-col items-center justify-center transition-all duration-300 cursor-pointer border border-line mt-0"
-              title={`Adicionar tarefa em ${col.label}`}
-            >
-              <div
-                className="flex items-center gap-3 text-slate-400 opacity-60 hover:opacity-100 transition-opacity whitespace-nowrap font-bold"
-                style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
-              >
-                <span className="text-sm tracking-wider">{col.label}</span>
-                <span className="text-xs">{columnTasks.length}</span>
-              </div>
-            </div>
-          );
-        }
+        const isDragOver = dragOverColumnId === col.id;
+        // Lugar de soltar no topo (é lá que a tarefa movida aparece); não aparece na própria coluna da tarefa
+        const showDropSlot = isDragOver && !!draggedTask && draggedTask.status !== col.id;
+        const isEmpty = columnTasks.length === 0 && !isLoadingTasks;
 
         return (
           <div
@@ -197,22 +173,25 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
               }
               setDraggedTaskId(null);
             }}
-            className={`${col.id === activeMobileId ? 'flex' : 'hidden sm:flex'} w-full sm:w-80 shrink-0 sm:min-w-[320px] rounded-2xl p-4 h-full flex-col transition-all duration-300 ease-in-out ${
-              dragOverColumnId === col.id
-                ? 'bg-surface ring-1 ring-brand scale-[1.01]'
-                : 'bg-transparent'
+            className={`${col.id === activeMobileId ? 'flex' : 'hidden sm:flex'} w-full sm:w-[272px] shrink-0 sm:min-w-[272px] rounded-[24px] p-3 max-h-full flex-col bg-column transition-shadow duration-200 ${
+              isDragOver ? 'ring-2 ring-brand' : ''
             }`}
           >
             <div className="flex flex-col flex-1 min-h-0 overflow-hidden animate-in fade-in duration-300">
               {/* Column Header */}
-              <div className="flex items-center justify-between mb-4 px-1 pt-1 shrink-0">
-                <div className="flex items-center gap-2.5">
-                  <span className={`text-sm font-bold ${col.color}`}>{col.label}</span>
-                  <span className="text-xs font-bold bg-line text-white px-2.5 py-0.5 rounded-full border border-line-hover">
+              <div className="flex items-center justify-between gap-2 mb-3 px-1 pt-1 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full bg-current shrink-0 ${col.color}`}
+                    style={col.dotColor ? { backgroundColor: col.dotColor } : undefined}
+                    aria-hidden="true"
+                  />
+                  <span className="text-[15px] leading-[22px] font-semibold text-white truncate">{col.label}</span>
+                  <span className="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-brand-gradient text-white text-[11px] font-semibold flex items-center justify-center tabular-nums">
                     {columnTasks.length}
                   </span>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 shrink-0">
                   {col.id === 'backlog' && columnTasks.length > 0 && (
                     isConfirmingCompleteAll ? (
                       <div className="flex items-center gap-1" role="alertdialog" aria-label="Confirmar conclusão de todas as tarefas do Backlog">
@@ -223,7 +202,7 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
                             setIsConfirmingCompleteAll(false);
                             moveAllBacklogToDoneLocally();
                           }}
-                          className="flex items-center gap-1 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-2 py-1 rounded-xl transition-all focus-visible:outline-2 focus-visible:outline-brand"
+                          className="flex items-center gap-1 text-xs font-semibold text-white bg-brand-gradient hover:brightness-110 px-2 py-1 rounded-full transition-all focus-visible:outline-2 focus-visible:outline-brand"
                         >
                           <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Concluir {columnTasks.length} {columnTasks.length === 1 ? 'tarefa' : 'tarefas'}?</span>
@@ -231,7 +210,7 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
                         <button
                           type="button"
                           onClick={() => setIsConfirmingCompleteAll(false)}
-                          className="text-xs font-bold text-fg-muted hover:text-white px-2 py-1 rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-brand"
+                          className="text-xs font-semibold text-fg-muted hover:text-white px-2 py-1 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-brand"
                         >
                           Cancelar
                         </button>
@@ -240,45 +219,65 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
                       <button
                         type="button"
                         onClick={() => setIsConfirmingCompleteAll(true)}
-                        className="flex items-center gap-1 text-xs font-bold text-emerald-400 hover:text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900/60 px-2 py-1 rounded-xl transition-all focus-visible:outline-2 focus-visible:outline-brand"
-                        title="Mover todas as tarefas do Backlog para Concluídas"
+                        className="flex items-center justify-center w-7 h-7 shrink-0 text-positive bg-positive/15 hover:bg-positive/25 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-brand"
+                        title="Concluir Tudo: mover todas as tarefas do Backlog para Concluídas"
+                        aria-label="Concluir Tudo"
                       >
                         <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Concluir Tudo</span>
+                        <span className="sr-only">Concluir Tudo</span>
                       </button>
                     )
                   )}
                   <button
+                    type="button"
                     onClick={() => setIsNewTaskModalOpen(true)}
-                    className="text-fg-muted hover:text-white p-1.5 rounded-xl hover:bg-line transition-colors focus-visible:outline-2 focus-visible:outline-brand"
+                    className="text-white/90 hover:text-white p-1 rounded-full hover:bg-line transition-colors focus-visible:outline-2 focus-visible:outline-brand cursor-pointer"
                     title="Adicionar tarefa nesta coluna"
                     aria-label="Adicionar tarefa nesta coluna"
                   >
-                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    <Plus className="w-[18px] h-[18px]" aria-hidden="true" />
                   </button>
                 </div>
               </div>
 
               {/* Cards in this column */}
-              <div className="space-y-3 flex-1 overflow-y-auto no-scrollbar pr-0.5 min-h-[100px] pb-1">
+              <div className="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto no-scrollbar pb-1">
+                {showDropSlot && (
+                  <div className="shrink-0 h-24 rounded-[18px] border-2 border-dashed border-brand bg-brand-soft flex items-center justify-center text-[13px] font-medium text-white">
+                    Soltar aqui
+                  </div>
+                )}
                 {isLoadingTasks ? (
                   Array.from({ length: 3 }).map((_, i) => (
-                    <div key={i} className="w-full h-[160px] bg-surface rounded-xl animate-pulse border border-line overflow-hidden flex flex-col">
-                      <div className="w-full h-7 bg-raised" />
-                      <div className="p-4 flex-1 flex flex-col gap-3">
-                        <div className="w-1/3 h-5 bg-line rounded-full" />
-                        <div className="w-3/4 h-3.5 bg-line rounded" />
-                        <div className="w-1/2 h-3.5 bg-line rounded" />
-                        <div className="mt-auto flex justify-between items-center pt-2">
-                          <div className="flex gap-1.5">
-                            <div className="w-5 h-5 bg-line rounded-full" />
-                            <div className="w-5 h-5 bg-line rounded-full" />
-                          </div>
-                          <div className="w-12 h-3 bg-line rounded" />
+                    <div key={i} className="shrink-0 w-full bg-card rounded-[18px] animate-pulse p-4 flex flex-col gap-3">
+                      <div className="flex items-center justify-between">
+                        <div className="w-24 h-3 bg-line rounded-full" />
+                        <div className="w-12 h-5 bg-line rounded-full" />
+                      </div>
+                      <div className="w-3/4 h-3.5 bg-line rounded-full" />
+                      <div className="flex gap-1">
+                        <div className="w-14 h-5 bg-line rounded-md" />
+                        <div className="w-12 h-5 bg-line rounded-md" />
+                      </div>
+                      <div className="w-full h-1.5 bg-line rounded-full" />
+                      <div className="flex justify-between items-center">
+                        <div className="flex -space-x-2">
+                          <div className="w-7 h-7 bg-line rounded-full ring-2 ring-card" />
+                          <div className="w-7 h-7 bg-line rounded-full ring-2 ring-card" />
                         </div>
+                        <div className="w-16 h-5 bg-line rounded-full" />
                       </div>
                     </div>
                   ))
+                ) : isEmpty && !showDropSlot ? (
+                  <div
+                    className={`shrink-0 h-[108px] rounded-[18px] border-2 border-dashed flex flex-col items-center justify-center gap-2 text-[13px] transition-colors ${
+                      isDragOver ? 'border-brand bg-brand-soft text-white' : 'border-line-strong text-fg-muted'
+                    }`}
+                  >
+                    <SquareKanban className="w-5 h-5 text-fg-subtle" aria-hidden="true" />
+                    <span>{isDragOver ? 'Soltar aqui' : 'Arraste uma demanda para cá'}</span>
+                  </div>
                 ) : (
                   columnTasks.map((task) => (
                   <TaskKanbanCard
@@ -315,6 +314,17 @@ export const TasksKanbanView: React.FC<TasksKanbanViewProps> = React.memo(({
                   />
                 )))}
               </div>
+
+              {/* Adicionar demanda */}
+              <button
+                type="button"
+                onClick={() => setIsNewTaskModalOpen(true)}
+                className="shrink-0 mt-2 flex items-center gap-2.5 px-2 py-2 rounded-xl text-sm font-semibold text-white hover:bg-line transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-brand"
+                title={`Adicionar tarefa em ${col.label}`}
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                Adicionar demanda
+              </button>
             </div>
           </div>
         );

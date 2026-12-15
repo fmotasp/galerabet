@@ -30,13 +30,13 @@ export const TaskMembersAndClients: React.FC<{
   const [labelSearchQuery, setLabelSearchQuery] = useState('');
 
   return (
-    <div className={`grid grid-cols-1 gap-4 items-start static ${(isMembersPopoverOpen || isLabelsPopoverOpen) ? 'z-[60]' : 'z-10'}`}>
+    <div className={`flex flex-col gap-[18px] static ${(isMembersPopoverOpen || isLabelsPopoverOpen) ? 'z-[60]' : 'z-10'}`}>
       {/* Membros */}
       <div className={`static ${isMembersPopoverOpen ? 'z-[60]' : 'z-20'}`}>
-        <label className="block text-sm font-semibold text-slate-200 mb-2">
-          Membros
+        <label className="block text-[11px] leading-[14px] font-semibold uppercase tracking-[0.06em] text-fg-muted mb-2">
+          Membros do Time
         </label>
-        <div className="flex items-start gap-4 flex-wrap pb-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {(() => {
             const getGroup = (emp?: Employee) => {
               if (!emp) return 3;
@@ -73,10 +73,9 @@ export const TaskMembersAndClients: React.FC<{
                     name={emp.name}
                     alt={emp.name}
                     size="md"
-                    ring
-                    className="!w-9 !h-9 ring-2 ring-brand/60 group-hover:ring-rose-500 transition-all shadow-xs text-xs font-semibold"
+                    className="!w-10 !h-10 ring-2 ring-panel group-hover:ring-danger transition-all text-[13px] font-semibold [&>div]:![background-image:linear-gradient(135deg,var(--color-brand-alt)_0%,var(--color-brand)_100%)] [&>div]:!border-0"
                   />
-                  <div className="absolute -top-1 -right-1 bg-rose-600 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                  <div className="absolute -top-1 -right-1 bg-danger text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity z-10">
                     <X className="w-2.5 h-2.5" />
                   </div>
                 </div>
@@ -93,10 +92,10 @@ export const TaskMembersAndClients: React.FC<{
                   setIsMembersPopoverOpen(!isMembersPopoverOpen);
                   setIsLabelsPopoverOpen(false);
                 }}
-                className="w-9 h-9 rounded-full bg-raised hover:bg-brand/20 flex items-center justify-center text-slate-400 hover:text-brand transition-all hover:scale-105 active:scale-95 cursor-pointer border-transparent"
+                className="w-10 h-10 rounded-full border border-dashed bg-transparent flex items-center justify-center text-fg-muted hover:text-brand transition-all active:scale-95 cursor-pointer"
                 title="Adicionar Membro"
               >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <Plus className="w-[18px] h-[18px]" />
               </button>
             </div>
           </div>
@@ -109,7 +108,7 @@ export const TaskMembersAndClients: React.FC<{
               className="fixed inset-0 z-[55] backdrop-blur-[2px]"
               onClick={() => setIsMembersPopoverOpen(false)}
             />
-            <div data-menu className="absolute bottom-0 left-0 right-0 w-full bg-surface border-t border-l border-white/5 rounded-tl-2xl shadow-[0_-20px_50px_rgba(0,0,0,0.5)] p-4 sm:p-6 z-[60] animate-in slide-in-from-bottom-12 duration-200 flex flex-col max-h-full">
+            <div data-menu className="absolute bottom-0 left-0 right-0 w-full bg-surface border-t border-l border-line rounded-tl-2xl shadow-[0_-20px_50px_rgba(0,0,0,0.5)] p-4 sm:p-6 z-[60] animate-in slide-in-from-bottom-12 duration-200 flex flex-col max-h-full">
               <div className="flex items-center justify-between pb-3 border-b border-line mb-3 shrink-0">
                 <div className="w-5" />
                 <h4 className="text-sm font-semibold text-center text-white">
@@ -118,7 +117,7 @@ export const TaskMembersAndClients: React.FC<{
                 <button aria-label="Fechar"
                   type="button"
                   onClick={() => setIsMembersPopoverOpen(false)}
-                  className="text-slate-400 hover:text-white p-1 rounded-md transition-colors cursor-pointer"
+                  className="text-fg-muted hover:text-white p-1 rounded-md transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -131,11 +130,11 @@ export const TaskMembersAndClients: React.FC<{
                     placeholder="Buscar membros..."
                     value={memberSearchQuery}
                     onChange={(e) => setMemberSearchQuery(e.target.value)}
-                    className="w-full p-2.5 bg-canvas border border-white/5 focus:border-brand/50 focus:ring-2 focus:ring-brand/30 rounded-xl text-xs text-white placeholder-slate-400 font-medium focus:outline-none transition-all"
+                    className="w-full px-3.5 py-2.5 !bg-canvas rounded-xl text-[13px] text-white font-medium focus:outline-none transition-all"
                   />
                 </div>
 
-                <div className="text-xs font-bold text-slate-300 pt-1 shrink-0">Membros do Time</div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-muted pt-1 shrink-0">Membros do Time</div>
 
                 <div className="flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
                   {employees
@@ -152,16 +151,16 @@ export const TaskMembersAndClients: React.FC<{
                             else handleAddMember(emp.id);
                           }}
                           className={`flex items-center gap-3 p-2.5 rounded-xl cursor-pointer transition-colors animate-in slide-in-from-right-2 fade-in duration-300 fill-mode-both ${
-                            isSelected ? 'bg-line' : 'hover:bg-raised'
+                            isSelected ? 'bg-panel' : 'hover:bg-panel'
                           }`}
                           style={{ 
-                            border: isSelected ? '1px solid rgba(228, 0, 126, 0.5)' : '1px solid transparent',
+                            border: isSelected ? '1px solid color-mix(in srgb, var(--color-brand) 50%, transparent)' : '1px solid transparent',
                             animationDelay: `${index * 20}ms`
                           }}
                         >
                           <div 
-                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 ${isSelected ? 'bg-gradient-to-r from-brand to-brand-alt' : ''}`}
-                            style={{ border: isSelected ? 'none' : '1px solid #3E3E3E' }}
+                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 ${isSelected ? 'bg-brand-gradient' : ''}`}
+                            style={{ border: isSelected ? 'none' : '1px solid var(--color-line-strong)' }}
                           >
                             {isSelected && <Check className="w-3 h-3 text-white stroke-[3]" />}
                           </div>
@@ -176,10 +175,10 @@ export const TaskMembersAndClients: React.FC<{
                           />
                           
                           <div className="truncate flex-1 min-w-0">
-                            <span className="font-bold text-xs block truncate text-white">
+                            <span className="font-semibold text-[13px] block truncate text-white">
                               {emp.name}
                             </span>
-                            <span className="text-xs text-slate-300 block truncate">
+                            <span className="text-xs text-fg-muted block truncate">
                               {emp.role}
                             </span>
                           </div>
@@ -195,8 +194,8 @@ export const TaskMembersAndClients: React.FC<{
 
       {/* Clientes */}
       <div className={`static ${isLabelsPopoverOpen ? 'z-[60]' : 'z-20'}`}>
-        <label className="block text-sm font-semibold text-slate-200 mb-2">
-          Clientes <span className="text-rose-500">*</span>
+        <label className="block text-[11px] leading-[14px] font-semibold uppercase tracking-[0.06em] text-fg-muted mb-2">
+          Cliente <span className="text-brand">*</span>
         </label>
         <div className="flex items-center gap-2 flex-wrap">
           {selectedLabels.length > 0 && selectedLabels.map((lbl) => {
@@ -207,25 +206,23 @@ export const TaskMembersAndClients: React.FC<{
               <div
                 key={lbl}
                 onClick={() => handleToggleLabel(lbl)}
-                className="relative flex group cursor-pointer shrink-0 active:scale-95 transition-transform"
+                className="group inline-flex items-center gap-1.5 h-8 pl-2.5 pr-3 rounded-full bg-surface text-[13px] font-medium text-white cursor-pointer shrink-0 max-w-full active:scale-95 transition-all hover:bg-danger-soft hover:text-danger"
                 title={`${lbl} (Clique para remover)`}
               >
-                <div className="w-9 h-9 rounded-full bg-surface border-2 border-brand/60 group-hover:border-rose-500 transition-all flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
-                  {clientObj?.logoUrl ? (
-                    <img
-                      src={clientObj.logoUrl}
-                      alt={lbl}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-brand text-white flex items-center justify-center font-bold text-xs">
-                      {lbl.slice(0, 2).toUpperCase()}
-                    </div>
-                  )}
-                </div>
-                <div className="absolute -top-1 -right-1 bg-rose-600 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-                  <X className="w-2.5 h-2.5" />
-                </div>
+                {clientObj?.logoUrl ? (
+                  <img
+                    src={clientObj.logoUrl}
+                    alt=""
+                    className="w-4 h-4 rounded-full object-cover shrink-0"
+                  />
+                ) : (
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0 bg-white group-hover:bg-danger"
+                    style={clientObj?.labelColor ? { backgroundColor: clientObj.labelColor } : undefined}
+                  />
+                )}
+                <span className="truncate">{lbl}</span>
+                <X className="w-3 h-3 shrink-0 hidden group-hover:block" />
               </div>
             );
           })}
@@ -236,7 +233,7 @@ export const TaskMembersAndClients: React.FC<{
               setIsLabelsPopoverOpen(!isLabelsPopoverOpen);
               setIsMembersPopoverOpen(false);
             }}
-            className="w-9 h-9 rounded-full bg-field hover:bg-canvas border border-[#333] hover:border-line-hover border-dashed text-slate-400 hover:text-white flex items-center justify-center transition-all shadow-sm active:scale-95 shrink-0"
+            className="w-8 h-8 rounded-full bg-transparent border border-dashed text-fg-muted hover:text-brand flex items-center justify-center transition-all active:scale-95 shrink-0 cursor-pointer"
             title="Adicionar Cliente"
           >
             <Plus className="w-4 h-4" />
@@ -250,7 +247,7 @@ export const TaskMembersAndClients: React.FC<{
               className="fixed inset-0 z-[55] backdrop-blur-[2px]"
               onClick={() => setIsLabelsPopoverOpen(false)}
             />
-            <div data-menu className="absolute bottom-0 left-0 right-0 w-full bg-surface border-t border-l border-white/5 rounded-tl-2xl shadow-[0_-20px_50px_rgba(0,0,0,0.5)] p-4 sm:p-6 z-[60] animate-in slide-in-from-bottom-12 duration-200 flex flex-col max-h-full">
+            <div data-menu className="absolute bottom-0 left-0 right-0 w-full bg-surface border-t border-l border-line rounded-tl-2xl shadow-[0_-20px_50px_rgba(0,0,0,0.5)] p-4 sm:p-6 z-[60] animate-in slide-in-from-bottom-12 duration-200 flex flex-col max-h-full">
               <div className="flex items-center justify-between pb-3 border-b border-line mb-3 shrink-0">
                 <div className="w-5" />
                 <h4 className="text-sm font-semibold text-center text-white">
@@ -259,7 +256,7 @@ export const TaskMembersAndClients: React.FC<{
                 <button aria-label="Fechar"
                   type="button"
                   onClick={() => setIsLabelsPopoverOpen(false)}
-                  className="text-slate-400 hover:text-white p-1 rounded-md transition-colors cursor-pointer"
+                  className="text-fg-muted hover:text-white p-1 rounded-md transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -272,7 +269,7 @@ export const TaskMembersAndClients: React.FC<{
                     placeholder="Buscar cliente..."
                     value={labelSearchQuery}
                     onChange={(e) => setLabelSearchQuery(e.target.value)}
-                    className="w-full p-2.5 bg-canvas border border-white/5 focus:border-brand/50 focus:ring-2 focus:ring-brand/30 rounded-xl text-xs text-white placeholder-slate-400 font-medium focus:outline-none transition-all"
+                    className="w-full px-3.5 py-2.5 !bg-canvas rounded-xl text-[13px] text-white font-medium focus:outline-none transition-all"
                   />
                 </div>
 
@@ -300,16 +297,16 @@ export const TaskMembersAndClients: React.FC<{
                           key={c.id}
                           onClick={() => handleToggleLabel(c.name)}
                           className={`flex items-center gap-3 p-2.5 rounded-xl cursor-pointer transition-colors animate-in slide-in-from-right-2 fade-in duration-300 fill-mode-both ${
-                            isSelected ? 'bg-line' : 'hover:bg-raised'
+                            isSelected ? 'bg-panel' : 'hover:bg-panel'
                           }`}
                           style={{ 
-                            border: isSelected ? '1px solid rgba(228, 0, 126, 0.5)' : '1px solid transparent',
+                            border: isSelected ? '1px solid color-mix(in srgb, var(--color-brand) 50%, transparent)' : '1px solid transparent',
                             animationDelay: `${index * 20}ms`
                           }}
                         >
                           <div 
-                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 ${isSelected ? 'bg-gradient-to-r from-brand to-brand-alt' : ''}`}
-                            style={{ border: isSelected ? 'none' : '1px solid #3E3E3E' }}
+                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 ${isSelected ? 'bg-brand-gradient' : ''}`}
+                            style={{ border: isSelected ? 'none' : '1px solid var(--color-line-strong)' }}
                           >
                             {isSelected && <Check className="w-3 h-3 text-white stroke-[3]" />}
                           </div>
@@ -322,16 +319,16 @@ export const TaskMembersAndClients: React.FC<{
                                 className="w-full h-full object-contain"
                               />
                             ) : (
-                              <div className="w-full h-full rounded-md bg-brand text-white flex items-center justify-center font-semibold text-[11px]">
+                              <div className="w-full h-full rounded-md bg-brand-gradient text-white flex items-center justify-center font-semibold text-[11px]">
                                 {c.name.slice(0, 2).toUpperCase()}
                               </div>
                             )}
                           </div>
 
                           <div className="truncate flex-1 min-w-0">
-                            <span className="font-bold text-xs block truncate text-white">{c.name}</span>
+                            <span className="font-semibold text-[13px] block truncate text-white">{c.name}</span>
                             {c.category && (
-                              <span className="text-xs text-slate-300 block truncate">{c.category}</span>
+                              <span className="text-xs text-fg-muted block truncate">{c.category}</span>
                             )}
                           </div>
                         </div>

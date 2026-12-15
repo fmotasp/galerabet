@@ -1,15 +1,11 @@
 import React, { useRef, useEffect, useState } from 'react';
-import {
-  CheckSquare,
-  MessageSquare,
-  Paperclip,
-  Copy,
-} from 'lucide-react';
+import { MessageCircle, Paperclip, Copy, Flag, Clock, ListChecks } from 'lucide-react';
 import { Task, Project, SpineStatusConfig } from '../../types';
-import { getTaskOverdueDays, isTaskOverdue, wasDeliveredLate } from '../../lib/taskDateUtils';
+import { getTaskOverdueDays, isTaskCompleted, parseTaskDueDate, wasDeliveredLate } from '../../lib/taskDateUtils';
 import { TaskMembersStack } from './TaskMembersStack';
 import { listTaskBriefingFiles } from '../../lib/googleDrive';
 import { useTasks } from '../../context/TasksContext';
+import { buildTaskCopy, fetchTaskCopyContent } from '../../lib/taskCopy';
 
 interface TaskKanbanCardProps {
   task: Task;
@@ -50,32 +46,9 @@ export const TaskKanbanCard: React.FC<TaskKanbanCardProps> = React.memo(({
     e.stopPropagation();
     e.preventDefault();
 
-    const clonedTaskData: Omit<Task, 'id' | 'createdAt'> = {
-      title: `(1) ${task.title}`,
-      description: task.description || '',
-      status: 'backlog',
-      priority: task.priority || 'medium',
-      dueDate: 'Sem prazo',
-      projectId: task.projectId,
-      projectName: task.projectName,
-      labels: task.labels ? [...task.labels] : [],
-      members: task.members ? [...task.members] : [],
-      checklists: task.checklists ? JSON.parse(JSON.stringify(task.checklists)) : [],
-      checklistsCount: task.checklistsCount,
-      category: task.category,
-      tags: task.tags ? [...task.tags] : [],
-      comments: [],
-      attachments: [],
-      referenceImages: [],
-      finalImages: [],
-      driveFiles: [],
-      commentsCount: 0,
-      attachmentsCount: 0,
-      isFlagged: false,
-    };
-
     try {
-      const addedTask = await addTask(clonedTaskData);
+      const content = await fetchTaskCopyContent(task.id);
+      const addedTask = await addTask(buildTaskCopy(task, content));
       if (addedTask && onClone) {
         onClone(addedTask);
       }
@@ -152,61 +125,86 @@ export const TaskKanbanCard: React.FC<TaskKanbanCardProps> = React.memo(({
     };
   }, [task.id, task.coverImageUrl, task.driveFolderId, task.title, hasScanned, updateTask]);
 
-  const getPriorityInfo = () => {
-    let label = 'BACKLOG';
-    let bg = 'bg-field text-slate-400 font-semibold';
+  const cardTheme = getTaskCardBgStyle(task, projects);
 
-    const customSt = spineStatuses.find((s) => s.id === task.status);
-    if (customSt) {
-      label = customSt.label.toUpperCase();
-      const rawLabel = customSt.label.toLowerCase();
-      bg = customSt.gradient ? `bg-gradient-to-r ${customSt.gradient} text-white font-semibold` : 'bg-field text-slate-400 font-semibold';
-      if (rawLabel.includes('novo') || rawLabel.includes('pedid')) bg = 'bg-blue-950/30 text-blue-400 font-semibold';
-      else if (rawLabel.includes('andamento') || rawLabel.includes('produ')) bg = 'bg-amber-950/30 text-amber-500 font-semibold';
-      else if (rawLabel.includes('aprov') || rawLabel.includes('revis')) bg = 'bg-purple-950/30 text-purple-400 font-semibold';
-      else if (rawLabel.includes('concl') || rawLabel.includes('done') || rawLabel.includes('final')) bg = 'bg-emerald-950/30 text-emerald-400 font-semibold';
-      else if (rawLabel.includes('backlog')) bg = 'bg-field text-slate-400 font-semibold';
-    } else {
-      if (task.status === 'blocked') {
-        label = 'PRIORIDADE MODERADA';
-        bg = 'bg-orange-950/30 text-orange-400 font-semibold';
-      } else if (task.status === 'in_progress') {
-        label = 'EM ANDAMENTO';
-        bg = 'bg-amber-950/30 text-amber-500 font-semibold';
-      } else if (task.status === 'in_review') {
-        label = 'EM APROVAÇÃO';
-        bg = 'bg-purple-950/30 text-purple-400 font-semibold';
-      } else if (task.status === 'done') {
-        label = 'CONCLUÍDO';
-        bg = 'bg-emerald-950/30 text-emerald-400 font-semibold';
+  // Capa: imagem própria, primeiro anexo de imagem, referência ou imagem citada na descrição
+  const coverSrc = (() => {
+    let src = task.coverImageUrl;
+
+    if (src) {
+      const driveMatch =
+        src.match(/[?&]id=([a-zA-Z0-9_-]+)/) ||
+        src.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) ||
+        src.match(/\/d\/([a-zA-Z0-9_-]+)/);
+      if (driveMatch && driveMatch[1] && !src.startsWith('data:')) {
+        src = `https://lh3.googleusercontent.com/d/${driveMatch[1]}`;
       }
     }
 
-    if (wasDeliveredLate(task)) {
-      bg = 'bg-rose-600 text-white font-semibold';
-      label = `${label} - COM ATRASO`;
-    } else {
-      const isPriority = task.labels?.some(l => l.name === 'Prioridade' || l.id === 'priority');
-      
-      if (task.isFlagged || isPriority || isTaskOverdue(task) || task.status === 'overdue') {
-        if (task.isFlagged) {
-          bg = 'bg-rose-600 text-white font-semibold';
-          label = `URGENTE - ${label}`;
-        } else if (isPriority) {
-          bg = 'bg-orange-600 text-white font-semibold';
-          label = `PRIORIDADE - ${label}`;
-        } else if (isTaskOverdue(task) || task.status === 'overdue') {
-          bg = 'bg-rose-600 text-white font-semibold';
-          label = `ATRASADO - ${label}`;
+    if (!src && task.attachments && task.attachments.length > 0) {
+      const imgAtts = task.attachments.filter((a) =>
+        a.mimeType?.startsWith('image/') ||
+        Boolean(a.name?.match(/\.(png|jpg|jpeg|gif|webp|svg)$/i)) ||
+        Boolean(a.url?.match(/\.(png|jpg|jpeg|gif|webp)(\?.*)?$/i)) ||
+        (a.previews && a.previews.length > 0) ||
+        Boolean(a.thumbnailUrl) ||
+        Boolean(a.driveFileId) ||
+        a.url?.includes('google.com')
+      );
+      if (imgAtts.length > 0) {
+        const first = imgAtts[0];
+        const driveMatch = first.driveFileId || first.url?.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1] || first.url?.match(/\/file\/d\/([a-zA-Z0-9_-]+)/)?.[1] || first.url?.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1];
+        if (first.thumbnailUrl) {
+          src = first.thumbnailUrl;
+        } else if (driveMatch) {
+          src = `https://lh3.googleusercontent.com/d/${driveMatch}`;
+        } else {
+          src =
+            first.previews && first.previews.length > 0
+              ? first.previews[first.previews.length - 1].url
+              : first.url;
         }
       }
     }
 
-    return { label, bg };
-  };
+    if (!src && task.referenceImages && task.referenceImages.length > 0) {
+      const firstRef = task.referenceImages[0];
+      if (firstRef.url?.startsWith('data:')) {
+        src = firstRef.url;
+      } else if (firstRef.driveFileId) {
+        src = `https://lh3.googleusercontent.com/d/${firstRef.driveFileId}`;
+      } else {
+        src = firstRef.url;
+      }
+    }
 
-  const pInfo = getPriorityInfo();
-  const cardTheme = getTaskCardBgStyle(task, projects);
+    if (!src && task.description) {
+      const descImgMatches = task.description.match(/(?:!\[.*?\]\((https?:\/\/[^\s"']+)\)|(https?:\/\/[^\s"']+\.(?:png|jpg|jpeg|gif|webp)(?:\?[^\s"']*)?))/i);
+      if (descImgMatches) {
+        src = descImgMatches[1] || descImgMatches[2];
+      }
+    }
+
+    return src;
+  })();
+
+  const { client, tags } = getTaskClientAndTags(task, projects);
+  const badge = getTaskPriorityBadge(task);
+
+  // Contadores do rodapé
+  const cCount = (task.comments ? task.comments.length : 0) || task.commentsCount || 0;
+  let aCount = (task.attachments ? task.attachments.length : 0) || task.attachmentsCount || 0;
+  if (task.description) {
+    const descMatches = task.description.match(/(?:!\[.*?\]\(.*?\)|https?:\/\/[^\s"']+\.(?:png|jpg|jpeg|gif|webp|svg|pdf|docx?|xlsx?|zip))/gi);
+    if (descMatches && descMatches.length > aCount) {
+      aCount = descMatches.length;
+    }
+  }
+
+  // Progresso das subetapas (checklist)
+  const checklistTotal = task.checklists?.length || 0;
+  const checklistDone = task.checklists?.filter((c) => c.completed).length || 0;
+  const checklistPct = checklistTotal > 0 ? Math.round((checklistDone / checklistTotal) * 100) : 0;
 
   return (
     <div
@@ -232,232 +230,223 @@ export const TaskKanbanCard: React.FC<TaskKanbanCardProps> = React.memo(({
         }
       }}
       style={cardTheme.style}
-      className={`${cardTheme.className} animate-in fade-in zoom-in-95 duration-200 rounded-xl overflow-hidden transition-all hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 cursor-grab active:cursor-grabbing group relative ${
-        isBeingDragged ? 'opacity-40 scale-95 ring-2 ring-indigo-400' : ''
+      className={`${cardTheme.className} animate-in fade-in zoom-in-95 duration-200 rounded-[18px] p-4 flex flex-col gap-3 transition-all focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 cursor-grab active:cursor-grabbing group relative ${
+        isBeingDragged ? 'opacity-40 ring-2 ring-brand' : ''
       }`}
     >
-      {/* Top Priority Header Bar */}
-      <div className={`w-full py-1.5 px-3 text-[11px] font-bold tracking-widest uppercase text-left relative ${pInfo.bg}`}>
-        <span className="relative z-10">{pInfo.label}</span>
-      </div>
+      {/* Capa */}
+      {coverSrc && (
+        <div className="h-28 rounded-[14px] bg-brand-soft overflow-hidden relative">
+          <img
+            src={coverSrc}
+            alt={task.title}
+            className="w-full h-full object-cover object-center"
+            onError={(e) => {
+              const target = e.target as HTMLImageElement;
+              const match = target.src.match(/\/d\/([a-zA-Z0-9_-]+)/) || target.src.match(/id=([a-zA-Z0-9_-]+)/);
+              if (match && match[1] && !target.src.includes('thumbnail?id=')) {
+                target.src = `https://drive.google.com/thumbnail?id=${match[1]}&sz=w800`;
+              } else {
+                target.style.display = 'none';
+              }
+            }}
+          />
+        </div>
+      )}
 
-      {/* Cover Image */}
-      {(() => {
-        let coverSrc = task.coverImageUrl;
+      {/* Cliente e prioridade */}
+      {(client || badge) && (
+        <div className="flex items-center justify-between gap-2 min-h-[22px]">
+          {client ? (
+            <span className="flex items-center gap-1.5 min-w-0 text-xs text-fg-muted">
+              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: client.dotColor }} aria-hidden="true" />
+              <span className="truncate">{client.name}</span>
+            </span>
+          ) : (
+            <span />
+          )}
+          {badge && (
+            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium shrink-0 ${badge.className}`}>
+              <Flag className="w-3 h-3" aria-hidden="true" />
+              {badge.label}
+            </span>
+          )}
+        </div>
+      )}
 
-        if (coverSrc) {
-          const driveMatch =
-            coverSrc.match(/[?&]id=([a-zA-Z0-9_-]+)/) ||
-            coverSrc.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) ||
-            coverSrc.match(/\/d\/([a-zA-Z0-9_-]+)/);
-          if (driveMatch && driveMatch[1] && !coverSrc.startsWith('data:')) {
-            coverSrc = `https://lh3.googleusercontent.com/d/${driveMatch[1]}`;
-          }
-        }
+      {/* Título */}
+      <h4 className="text-sm leading-5 font-semibold text-white break-words">{task.title}</h4>
 
-        if (!coverSrc && task.attachments && task.attachments.length > 0) {
-          const imgAtts = task.attachments.filter((a) =>
-            a.mimeType?.startsWith('image/') ||
-            Boolean(a.name?.match(/\.(png|jpg|jpeg|gif|webp|svg)$/i)) ||
-            Boolean(a.url?.match(/\.(png|jpg|jpeg|gif|webp)(\?.*)?$/i)) ||
-            (a.previews && a.previews.length > 0) ||
-            Boolean(a.thumbnailUrl) ||
-            Boolean(a.driveFileId) ||
-            a.url?.includes('google.com')
-          );
-          if (imgAtts.length > 0) {
-            const first = imgAtts[0];
-            const driveMatch = first.driveFileId || first.url?.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1] || first.url?.match(/\/file\/d\/([a-zA-Z0-9_-]+)/)?.[1] || first.url?.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1];
-            if (first.thumbnailUrl) {
-              coverSrc = first.thumbnailUrl;
-            } else if (driveMatch) {
-              coverSrc = `https://lh3.googleusercontent.com/d/${driveMatch}`;
-            } else {
-              coverSrc =
-                first.previews && first.previews.length > 0
-                  ? first.previews[first.previews.length - 1].url
-                  : first.url;
-            }
-          }
-        }
+      {/* Etiquetas */}
+      {tags.length > 0 && (
+        <div className="flex items-center gap-1 flex-wrap">
+          {tags.map((tag) => (
+            <span key={tag} className="rounded-md bg-panel px-1.5 py-0.5 text-xs text-fg-muted truncate max-w-[140px]">
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
 
-        if (!coverSrc && task.referenceImages && task.referenceImages.length > 0) {
-          const firstRef = task.referenceImages[0];
-          if (firstRef.url?.startsWith('data:')) {
-            coverSrc = firstRef.url;
-          } else if (firstRef.driveFileId) {
-            coverSrc = `https://lh3.googleusercontent.com/d/${firstRef.driveFileId}`;
-          } else {
-            coverSrc = firstRef.url;
-          }
-        }
-
-        if (!coverSrc && task.description) {
-          const descImgMatches = task.description.match(/(?:!\[.*?\]\((https?:\/\/[^\s"']+)\)|(https?:\/\/[^\s"']+\.(?:png|jpg|jpeg|gif|webp)(?:\?[^\s"']*)?))/i);
-          if (descImgMatches) {
-            coverSrc = descImgMatches[1] || descImgMatches[2];
-          }
-        }
-
-        if (!coverSrc) return null;
-
-        return (
-          <div className="w-full h-36 bg-[#000A17] overflow-hidden relative">
-            <img
-              src={coverSrc}
-              alt={task.title}
-              className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
-              onError={(e) => {
-                const target = e.target as HTMLImageElement;
-                const match = target.src.match(/\/d\/([a-zA-Z0-9_-]+)/) || target.src.match(/id=([a-zA-Z0-9_-]+)/);
-                if (match && match[1] && !target.src.includes('thumbnail?id=')) {
-                  target.src = `https://drive.google.com/thumbnail?id=${match[1]}&sz=w800`;
-                } else {
-                  target.style.display = 'none';
-                }
-              }}
-            />
+      {/* Subetapas */}
+      {checklistTotal > 0 && (
+        <div className="flex items-center gap-2" title="Subetapas">
+          <ListChecks className="w-3.5 h-3.5 text-fg-muted shrink-0" aria-hidden="true" />
+          <div className="flex-1 h-1.5 rounded-full bg-panel overflow-hidden">
+            <div className="h-full rounded-full bg-brand-gradient" style={{ width: `${checklistPct}%` }} />
           </div>
-        );
-      })()}
+          <span className="text-xs text-fg-muted tabular-nums">
+            {checklistDone}/{checklistTotal}
+          </span>
+        </div>
+      )}
 
-      {/* Main Card Content Body */}
-      <div className="p-4 space-y-3.5 bg-transparent">
-        {/* Client / Labels Badges Row */}
-        {(() => {
-          const labelItems: Array<{ name: string; color?: string }> = [];
-
-          if (task.labels && task.labels.length > 0) {
-            task.labels.forEach((lbl) => {
-              if (lbl.name && lbl.name.toUpperCase().trim() !== 'PRIORIDADE') {
-                labelItems.push({ name: lbl.name, color: lbl.color });
-              }
-            });
-          }
-
-          if (labelItems.length === 0 && task.projectName) {
-            labelItems.push({ name: task.projectName });
-          }
-
-          if (labelItems.length === 0 && task.category) {
-            const cats = task.category.split(',').map((c) => c.trim()).filter(Boolean);
-            cats.forEach((cat) => {
-              const trimmed = cat.replace(/^#/, '').trim();
-              if (trimmed) {
-                labelItems.push({ name: trimmed });
-              }
-            });
-          }
-
-          if (labelItems.length === 0) return null;
-
-          return (
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {labelItems.map((lbl, lIdx) => {
-                const style = getLabelColorHex(lbl.name, lbl.color);
-                const foundClient = projects.find(
-                  (p) => p.name.toLowerCase().trim() === lbl.name.toLowerCase().trim()
-                );
-
-                return (
-                  <span
-                    key={lIdx}
-                    className="h-6 px-2.5 rounded-full text-[11px] font-bold tracking-wider uppercase inline-flex items-center gap-1.5 shadow-xs border border-white/10"
-                    style={{
-                      backgroundColor: style.bg,
-                      color: style.text,
-                    }}
-                  >
-                    {foundClient?.logoUrl ? (
-                      <img
-                        src={foundClient.logoUrl}
-                        alt={lbl.name}
-                        className="w-3.5 h-3.5 rounded-full object-cover shrink-0"
-                      />
-                    ) : (
-                      <div className="w-3.5 h-3.5 rounded-full bg-white/20 text-white flex items-center justify-center text-[11px] font-bold shrink-0">
-                        {lbl.name.slice(0, 1).toUpperCase()}
-                      </div>
-                    )}
-                    <span className="truncate max-w-[120px]">{lbl.name}</span>
-                  </span>
-                );
-              })}
-            </div>
-          );
-        })()}
-
-        {/* Title */}
-        <h4 className="font-bold text-base text-white leading-snug tracking-tight">
-          {task.title}
-        </h4>
-
-        {/* Middle Row: Members Stack */}
-        <div className="flex items-center justify-between pt-1">
+      {/* Rodapé: membros, contadores e prazo */}
+      <div className="flex items-center justify-between gap-2 min-h-[28px]">
+        <div className="min-w-0">
           <TaskMembersStack task={task} />
         </div>
 
-        {/* Bottom Footer: Counts & Date */}
-        {(() => {
-          let cCount = (task.comments ? task.comments.length : 0) || task.commentsCount || 0;
-          let aCount = (task.attachments ? task.attachments.length : 0) || task.attachmentsCount || 0;
-          let chCount = task.checklistsCount || 0;
+        <div className="flex items-center gap-2.5 text-xs text-fg-muted shrink-0">
+          <button
+            type="button"
+            onClick={handleCloneTask}
+            className="flex items-center hover:text-white transition-colors cursor-pointer sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
+            title="Clonar Tarefa"
+            aria-label="Clonar tarefa"
+          >
+            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
 
-          if (task.description) {
-            const descMatches = task.description.match(/(?:!\[.*?\]\(.*?\)|https?:\/\/[^\s"']+\.(?:png|jpg|jpeg|gif|webp|svg|pdf|docx?|xlsx?|zip))/gi);
-            if (descMatches && descMatches.length > aCount) {
-              aCount = descMatches.length;
-            }
-          }
+          <span className="flex items-center gap-1" title="Arquivos / Anexos">
+            <Paperclip className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="tabular-nums">{aCount}</span>
+          </span>
 
-          return (
-            <div className="flex items-center justify-between gap-2 flex-wrap pt-3 border-t border-white/5 text-xs font-medium">
-              <div className="flex items-center gap-3 text-slate-300 shrink-0">
-                <span className="flex items-center gap-1.5 hover:text-brand transition-colors" title="Comentários">
-                  <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="text-white font-medium text-xs">{cCount}</span>
-                </span>
+          <span className="flex items-center gap-1" title="Comentários">
+            <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="tabular-nums">{cCount}</span>
+          </span>
 
-                <span className="flex items-center gap-1.5 hover:text-brand transition-colors" title="Arquivos / Anexos">
-                  <Paperclip className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="text-white font-medium text-xs">{aCount}</span>
-                </span>
-
-                <span className="flex items-center gap-1.5 hover:text-brand transition-colors" title="Checklists">
-                  <CheckSquare className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="text-white font-medium text-xs">{chCount}</span>
-                </span>
-
-                <button
-                  type="button"
-                  onClick={handleCloneTask}
-                  className="flex items-center gap-1.5 hover:text-brand transition-colors ml-0.5 cursor-pointer"
-                  title="Clonar Tarefa"
-                  aria-label="Clonar tarefa"
-                >
-                  <Copy className="w-3.5 h-3.5 text-slate-400 hover:text-brand" aria-hidden="true" />
-                </button>
-              </div>
-
-              {(() => {
-                const overdueDays = getTaskOverdueDays(task);
-                if (overdueDays > 0) {
-                  return (
-                    <div className="text-rose-400 font-semibold text-xs bg-rose-950/40 px-2 py-0.5 rounded border border-rose-800/40 shadow-xs whitespace-nowrap shrink-0 mt-1 sm:mt-0" title={`Prazo previsto: ${task.dueDate}`}>
-                      Atrasada ({overdueDays}d)
-                    </div>
-                  );
-                }
-                return (
-                  <div className="text-slate-400 font-medium text-xs whitespace-nowrap shrink-0 mt-1 sm:mt-0">
-                    {task.dueDate && task.dueDate !== 'Sem prazo' ? task.dueDate : 'Sem prazo'}
-                  </div>
-                );
-              })()}
-            </div>
-          );
-        })()}
+          <TaskDueChip task={task} />
+        </div>
       </div>
     </div>
   );
 });
+
+/* ---------- Peças de apresentação compartilhadas com a Lista ---------- */
+
+// Cores nomeadas usadas nas etiquetas antigas -> bolinha legível no fundo escuro
+const NAMED_DOT_COLORS: Record<string, string> = {
+  green: '#2FCB55',
+  emerald: '#2FCB55',
+  yellow: '#FFB903',
+  amber: '#FFB903',
+  orange: '#E94E18',
+  red: '#FB5A7A',
+  rose: '#FB5A7A',
+  purple: '#A78BFA',
+  violet: '#A78BFA',
+  blue: '#60A5FA',
+  sky: '#22D3EE',
+  cyan: '#22D3EE',
+  lime: '#A3E635',
+  pink: '#E4007E',
+  black: '#A6A7A7',
+};
+
+const resolveDotColor = (name: string, color: string | undefined, projects: Project[]): string => {
+  if (color && /^#|^rgb|^hsl/i.test(color)) return color;
+  const project = projects.find((p) => p.name.toLowerCase().trim() === name.toLowerCase().trim());
+  if (project?.labelColor || project?.iconColor) return (project.labelColor || project.iconColor) as string;
+  const named = Object.keys(NAMED_DOT_COLORS).find((k) => (color || '').toLowerCase().includes(k));
+  return named ? NAMED_DOT_COLORS[named] : 'var(--color-fg-muted)';
+};
+
+/** Cliente (primeira etiqueta ou projeto) e as etiquetas restantes + categorias (canal, formato). */
+export const getTaskClientAndTags = (
+  task: Task,
+  projects: Project[]
+): { client: { name: string; dotColor: string } | null; tags: string[] } => {
+  const labelItems = (task.labels || [])
+    .filter((lbl) => lbl.name && lbl.name.toUpperCase().trim() !== 'PRIORIDADE')
+    .map((lbl) => ({ name: lbl.name, color: lbl.color }));
+
+  const clientItem = labelItems[0] || (task.projectName ? { name: task.projectName, color: undefined } : null);
+  const client = clientItem
+    ? { name: clientItem.name, dotColor: resolveDotColor(clientItem.name, clientItem.color, projects) }
+    : null;
+
+  const categories = (task.category || '')
+    .split(',')
+    .map((c) => c.replace(/^#/, '').trim())
+    .filter(Boolean);
+
+  const seen = new Set<string>(client ? [client.name.toLowerCase().trim()] : []);
+  const tags: string[] = [];
+  [...labelItems.slice(1).map((l) => l.name), ...categories].forEach((t) => {
+    const key = t.toLowerCase().trim();
+    if (!seen.has(key)) {
+      seen.add(key);
+      tags.push(t);
+    }
+  });
+
+  return { client, tags };
+};
+
+/** Selo de prioridade: tarefa marcada como urgente ou com a etiqueta "Prioridade". */
+export const getTaskPriorityBadge = (task: Task): { label: string; className: string } | null => {
+  if (task.isFlagged) return { label: 'Urgente', className: 'bg-danger-soft text-danger' };
+  const isPriority = task.labels?.some((l) => l.name === 'Prioridade' || l.id === 'priority');
+  if (isPriority) return { label: 'Prioridade', className: 'bg-gold/15 text-gold' };
+  return null;
+};
+
+const MONTHS_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+/** "20 dez" (ou "20 dez 2027" fora do ano corrente, com withYear sempre mostra o ano). */
+export const formatTaskDueDate = (dueDate: string | undefined, withYear = false): string => {
+  if (!dueDate || dueDate === 'Sem prazo') return 'Sem prazo';
+  const d = parseTaskDueDate(dueDate);
+  if (!d) return dueDate;
+  const showYear = withYear || d.getFullYear() !== new Date().getFullYear();
+  return `${d.getDate()} ${MONTHS_PT[d.getMonth()]}${showYear ? ` ${d.getFullYear()}` : ''}`;
+};
+
+/** Chip de prazo: neutro, atrasado (erro suave) ou entregue. */
+export const TaskDueChip: React.FC<{ task: Task }> = ({ task }) => {
+  const overdueDays = getTaskOverdueDays(task);
+  if (overdueDays > 0) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-full bg-danger-soft text-danger px-2 py-0.5 text-xs font-medium whitespace-nowrap"
+        title={`Prazo previsto: ${task.dueDate}`}
+      >
+        <Clock className="w-3 h-3" aria-hidden="true" />
+        Atrasada {overdueDays}d
+      </span>
+    );
+  }
+  if (task.deliveredAt && isTaskCompleted(task)) {
+    const late = wasDeliveredLate(task);
+    return (
+      <span
+        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${
+          late ? 'bg-danger-soft text-danger' : 'bg-positive/15 text-positive'
+        }`}
+        title={`Entregue em ${task.deliveredAt}`}
+      >
+        <Clock className="w-3 h-3" aria-hidden="true" />
+        {late ? 'Entregue c/ atraso' : 'Entregue'}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-panel px-2 py-0.5 text-xs text-fg-muted whitespace-nowrap">
+      <Clock className="w-3 h-3" aria-hidden="true" />
+      {formatTaskDueDate(task.dueDate)}
+    </span>
+  );
+};

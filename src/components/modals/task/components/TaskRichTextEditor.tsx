@@ -12,13 +12,19 @@ import {
   Code,
 } from 'lucide-react';
 import { sanitizeHtml } from '../../../../lib/sanitizeHtml';
+import { autolinkHtml, splitLinks, toHref } from '../../../../lib/linkify';
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const LINK_CLASS = 'text-brand hover:underline font-semibold break-all';
 
 export const markdownToHtml = (md: string = ''): string => {
   if (!md) return '';
   let html = md;
 
   // Code blocks
-  html = html.replace(/```([\s\S]*?)```/g, '<pre class="bg-slate-800 text-slate-100 p-3 rounded-xl text-xs font-mono my-2 overflow-x-auto">$1</pre>');
+  html = html.replace(/```([\s\S]*?)```/g, '<pre class="bg-panel text-white p-3 rounded-xl text-xs font-mono my-2 overflow-x-auto">$1</pre>');
   // Headers
   html = html.replace(/^### (.*$)/gim, '<h3 class="text-sm font-bold text-white mt-3 mb-1">$1</h3>');
   html = html.replace(/^## (.*$)/gim, '<h2 class="text-base font-bold text-white mt-4 mb-1.5">$1</h2>');
@@ -28,19 +34,14 @@ export const markdownToHtml = (md: string = ''): string => {
   html = html.replace(/\*\*\*([^*]+?)\*\*\*/g, '<b><i>$1</i></b>');
   html = html.replace(/\*\*([^*]+?)\*\*/g, '<strong class="font-semibold text-white">$1</strong>');
   html = html.replace(/\*([^*]+?)\*/g, '<em class="italic">$1</em>');
-  html = html.replace(/~~(.*?)~~/g, '<strike class="line-through text-slate-400">$1</strike>');
+  html = html.replace(/~~(.*?)~~/g, '<strike class="line-through text-fg-subtle">$1</strike>');
 
   // Images & Links
   html = html.replace(/!\[(.*?)\]\((.*?)\)/g, '<img src="$2" alt="$1" style="max-width:100%; border-radius: 12px; margin: 8px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.1);" />');
-  html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:text-sky-300 font-bold underline break-all">$1</a>');
+  html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-brand hover:underline font-semibold break-all">$1</a>');
 
-  // Autolink plain URLs (http, https, or www) that are not already inside an HTML tag attribute or link
-  // Matches URLs separated by whitespace or start/end of line
-  html = html.replace(/(^|[\s>(])((?:https?:\/\/|www\.)[^\s<)]+)/gi, (match, prefix, url) => {
-    // Avoid double linking if preceded by href=" or src="
-    const href = url.startsWith('http') ? url : `https://${url}`;
-    return `${prefix}<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:text-sky-300 font-bold underline break-all">${url}</a>`;
-  });
+  // Links soltos (http, https ou www) viram clicáveis; texto já dentro de <a> ou atributos não é tocado
+  html = autolinkHtml(html);
 
   // Bullet lists (- item or * item)
   html = html.replace(/^\s*[-*]\s+(.*$)/gim, '<div class="flex items-start gap-2 my-0.5"><span class="text-indigo-500 font-bold">•</span><span>$1</span></div>');
@@ -128,24 +129,124 @@ export const TaskRichTextEditor: React.FC<{
     handleInput();
   };
 
+  // Links são reconhecidos sozinhos ao digitar (espaço/Enter depois da URL) e ao colar.
+  // O botão continua para transformar um texto selecionado em link.
   const addLink = () => {
-    const url = prompt('Digite a URL do link:');
-    if (url) exec('createLink', url);
+    const selection = window.getSelection();
+    const selected = selection?.toString().trim() || '';
+    const selectedIsUrl = selected && splitLinks(selected).length === 1 && splitLinks(selected)[0].type === 'link';
+    if (selectedIsUrl) {
+      exec('createLink', toHref(selected));
+      return;
+    }
+    const url = prompt(selected ? `Link para "${selected}":` : 'Cole ou digite o link:');
+    if (!url || !url.trim()) return;
+    const href = toHref(url.trim());
+    if (selected) {
+      exec('createLink', href);
+    } else {
+      exec('insertHTML', `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="${LINK_CLASS}">${escapeHtml(url.trim())}</a>&nbsp;`);
+    }
+  };
+
+  // Se a palavra logo antes do cursor é um link, transforma em <a> (chamado ao digitar espaço ou Enter)
+  const linkifyWordBeforeCaret = (insertSpace: boolean): boolean => {
+    const selection = window.getSelection();
+    if (!selection || !selection.isCollapsed || selection.rangeCount === 0) return false;
+    const range = selection.getRangeAt(0);
+    const node = range.startContainer;
+    if (node.nodeType !== Node.TEXT_NODE || !editorRef.current?.contains(node)) return false;
+    if (node.parentElement?.closest('a')) return false;
+
+    const textNode = node as Text;
+    const before = (textNode.textContent || '').slice(0, range.startOffset);
+    const match = before.match(/(?:^|\s)((?:https?:\/\/|www\.)[^\s<>"']+)$/i);
+    if (!match) return false;
+    const parts = splitLinks(match[1]);
+    if (parts[0]?.type !== 'link') return false;
+
+    const word = match[1];
+    const urlText = parts[0].value;
+    const start = range.startOffset - word.length;
+    const trailingLen = word.length - urlText.length;
+
+    const linkRange = document.createRange();
+    linkRange.setStart(textNode, start);
+    linkRange.setEnd(textNode, start + urlText.length);
+    const anchor = document.createElement('a');
+    anchor.href = parts[0].href;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    anchor.className = LINK_CLASS;
+    linkRange.surroundContents(anchor);
+
+    // O cursor volta para depois do link (e da pontuação que ficou fora), fora do <a>
+    let after = anchor.nextSibling;
+    if (!after || after.nodeType !== Node.TEXT_NODE) {
+      after = document.createTextNode('');
+      anchor.parentNode?.insertBefore(after, anchor.nextSibling);
+    }
+    const afterText = after as Text;
+    let caret = trailingLen;
+    if (insertSpace) {
+      afterText.insertData(trailingLen, ' ');
+      caret += 1;
+    }
+    const caretRange = document.createRange();
+    caretRange.setStart(afterText, Math.min(caret, afterText.length));
+    caretRange.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(caretRange);
+    return true;
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (linkifyWordBeforeCaret(true)) {
+        e.preventDefault();
+        handleInput();
+      }
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
+      if (linkifyWordBeforeCaret(false)) handleInput();
+    }
+  };
+
+  // Colar: texto entra puro, mas links colados já entram clicáveis
+  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const text = e.clipboardData.getData('text/plain');
+    if (!text) return;
+    const selection = window.getSelection();
+    const selected = selection?.toString() || '';
+    const parts = splitLinks(text.trim());
+    const isSingleUrl = parts.length === 1 && parts[0].type === 'link';
+
+    if (isSingleUrl && selected.trim()) {
+      // Colar um link com texto selecionado transforma a seleção em link
+      exec('createLink', (parts[0] as { href: string }).href);
+      return;
+    }
+    if (parts.some((p) => p.type === 'link')) {
+      const html = autolinkHtml(escapeHtml(text), LINK_CLASS).replace(/\r?\n/g, '<br>');
+      document.execCommand('insertHTML', false, html);
+      handleInput();
+      return;
+    }
+    document.execCommand('insertText', false, text);
   };
 
 
-
   return (
-    <div className="rounded-2xl overflow-hidden border border-line focus-within:border-brand transition-all bg-raised">
+    <div className="rounded-2xl overflow-hidden border !border-line-strong focus-within:!border-brand transition-all bg-canvas">
 
-      <div className="flex items-center flex-wrap gap-1 p-2 bg-surface border-b border-line text-slate-200 select-none">
+      <div className="flex items-center flex-wrap gap-1 p-2 bg-panel border-b !border-line text-fg-muted select-none">
         <button aria-label="Título H1"
           type="button"
           onMouseDown={(e) => {
             e.preventDefault();
             exec('formatBlock', '<h1>');
           }}
-          className="p-1.5 hover:bg-chip hover:text-brand rounded-lg font-bold text-xs transition-colors flex items-center gap-0.5"
+          className="p-1.5 hover:bg-surface hover:text-white rounded-lg font-bold text-xs transition-colors flex items-center gap-0.5"
           title="Título H1"
         >
           <Heading1 className="w-3.5 h-3.5" />
@@ -157,7 +258,7 @@ export const TaskRichTextEditor: React.FC<{
             e.preventDefault();
             toggleCase();
           }}
-          className="px-2 py-1 hover:bg-chip hover:text-brand rounded-lg font-bold text-xs transition-colors flex items-center gap-0.5 bg-canvas"
+          className="px-2 py-1 hover:bg-surface hover:text-white rounded-lg font-bold text-xs transition-colors flex items-center gap-0.5 bg-surface"
           title="Alternar MAIÚSCULO / Normal"
         >
           <Type className="w-3.5 h-3.5" />
@@ -172,7 +273,7 @@ export const TaskRichTextEditor: React.FC<{
             e.preventDefault();
             exec('bold');
           }}
-          className="p-1.5 hover:bg-chip hover:text-brand rounded-lg font-bold text-xs transition-colors"
+          className="p-1.5 hover:bg-surface hover:text-white rounded-lg font-bold text-xs transition-colors"
           title="Negrito"
         >
           <Bold className="w-3.5 h-3.5" />
@@ -184,7 +285,7 @@ export const TaskRichTextEditor: React.FC<{
             e.preventDefault();
             exec('italic');
           }}
-          className="p-1.5 hover:bg-chip hover:text-brand rounded-lg font-bold text-xs transition-colors"
+          className="p-1.5 hover:bg-surface hover:text-white rounded-lg font-bold text-xs transition-colors"
           title="Itálico"
         >
           <Italic className="w-3.5 h-3.5" />
@@ -196,7 +297,7 @@ export const TaskRichTextEditor: React.FC<{
             e.preventDefault();
             exec('strikeThrough');
           }}
-          className="p-1.5 hover:bg-chip hover:text-brand rounded-lg font-bold text-xs transition-colors"
+          className="p-1.5 hover:bg-surface hover:text-white rounded-lg font-bold text-xs transition-colors"
           title="Tachado"
         >
           <Strikethrough className="w-3.5 h-3.5" />
@@ -210,7 +311,7 @@ export const TaskRichTextEditor: React.FC<{
             e.preventDefault();
             exec('insertUnorderedList');
           }}
-          className="p-1.5 hover:bg-chip hover:text-brand rounded-lg font-bold text-xs transition-colors"
+          className="p-1.5 hover:bg-surface hover:text-white rounded-lg font-bold text-xs transition-colors"
           title="Lista com Marcadores"
         >
           <List className="w-3.5 h-3.5" />
@@ -222,7 +323,7 @@ export const TaskRichTextEditor: React.FC<{
             e.preventDefault();
             exec('insertOrderedList');
           }}
-          className="p-1.5 hover:bg-chip hover:text-brand rounded-lg font-bold text-xs transition-colors"
+          className="p-1.5 hover:bg-surface hover:text-white rounded-lg font-bold text-xs transition-colors"
           title="Lista Numerada"
         >
           <ListOrdered className="w-3.5 h-3.5" />
@@ -236,8 +337,8 @@ export const TaskRichTextEditor: React.FC<{
             e.preventDefault();
             addLink();
           }}
-          className="p-1.5 hover:bg-chip hover:text-brand rounded-lg font-bold text-xs transition-colors"
-          title="Inserir Link"
+          className="p-1.5 hover:bg-surface hover:text-white rounded-lg font-bold text-xs transition-colors"
+          title="Transformar seleção em link (links colados ou digitados já viram link sozinhos)"
         >
           <LinkIcon className="w-3.5 h-3.5" />
         </button>
@@ -250,7 +351,7 @@ export const TaskRichTextEditor: React.FC<{
             e.preventDefault();
             exec('formatBlock', '<pre>');
           }}
-          className="p-1.5 hover:bg-chip hover:text-brand rounded-lg font-bold text-xs transition-colors"
+          className="p-1.5 hover:bg-surface hover:text-white rounded-lg font-bold text-xs transition-colors"
           title="Bloco de Código"
         >
           <Code className="w-3.5 h-3.5" />
@@ -262,12 +363,17 @@ export const TaskRichTextEditor: React.FC<{
         ref={editorRef}
         contentEditable
         onInput={handleInput}
-        onPaste={(e) => {
-          e.preventDefault();
-          const text = e.clipboardData.getData('text/plain');
-          document.execCommand('insertText', false, text);
+        onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
+        onClick={(e) => {
+          // Cmd/Ctrl + clique abre o link enquanto edita (clique simples continua posicionando o cursor)
+          const link = (e.target as HTMLElement).closest('a');
+          if (link && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            window.open(link.getAttribute('href') || '', '_blank', 'noopener,noreferrer');
+          }
         }}
-        className="w-full h-[250px] overflow-y-auto custom-scrollbar p-3 text-xs text-white focus:outline-none leading-relaxed bg-raised"
+        className="w-full h-[250px] overflow-y-auto custom-scrollbar px-4 py-3 text-sm text-white focus:outline-none leading-[21px] bg-canvas"
         data-placeholder={placeholder || 'Escreva a descrição da tarefa...'}
       />
     </div>

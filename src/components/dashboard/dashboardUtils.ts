@@ -5,7 +5,10 @@ import {
   isTaskInProgress,
   parseTaskDueDate,
 } from '../../lib/taskDateUtils';
-import { isTaskAssignedToMe, sumTaskWeight, taskWeight } from '../../lib/taskUtils';
+import { isTaskAssignedToMe, sumTaskWeight } from '../../lib/taskUtils';
+import type { CurrentUserType } from '../../context/AuthContext';
+
+export type DashboardFilter = 'all' | 'mine' | 'flagged';
 
 export interface DashboardMetrics {
   totalTasks: number;
@@ -32,6 +35,11 @@ export interface WorkloadMemberItem {
  */
 export const isTaskAlerted = (task: Task): boolean => {
   if (isTaskCompleted(task)) return false;
+  // Tarefas já em aprovação/revisão não geram alerta (regra exibida no card "Atrasadas")
+  const s = (task.status || '').toLowerCase().trim();
+  if (s === 'in_review' || s.includes('revis') || s.includes('review') || s.includes('aprov')) {
+    return false;
+  }
   if (task.isFlagged || isTaskOverdue(task) || task.status === 'blocked') {
     return true;
   }
@@ -52,8 +60,8 @@ export const isTaskAlerted = (task: Task): boolean => {
  */
 export const filterDashboardTasks = (
   tasks: Task[],
-  activeFilter: string,
-  currentUser: Employee | null
+  activeFilter: DashboardFilter,
+  currentUser: CurrentUserType | null
 ): Task[] => {
   return tasks.filter((task) => {
     if (activeFilter === 'mine') return isTaskAssignedToMe(task, currentUser);
@@ -118,6 +126,7 @@ export const getActiveWorkloadCount = (emp: Employee, filteredTasks: Task[]): nu
       s.includes('aprov') ||
       s.includes('postar') ||
       s.includes('postad') ||
+      s.includes('arquiv') ||
       s.includes('final') ||
       s.includes('revis')
     ) {

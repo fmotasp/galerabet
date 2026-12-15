@@ -81,11 +81,11 @@ const LogsView = lazy(() =>
 // Fast Skeleton / Shimmer Fallback
 const ViewLoadingFallback: React.FC = () => (
   <div className="w-full min-h-[400px] flex flex-col items-center justify-center p-8 space-y-4 animate-in fade-in duration-150">
-    <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-brand to-brand-alt flex items-center justify-center animate-pulse shadow-lg shadow-brand/20">
+    <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-brand-alt to-brand flex items-center justify-center animate-pulse shadow-lg shadow-brand/20">
       <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
     </div>
     <div className="w-48 h-1.5 bg-raised rounded-full overflow-hidden relative">
-      <div className="absolute inset-0 bg-gradient-to-r from-brand to-brand-alt animate-pulse rounded-full" />
+      <div className="absolute inset-0 bg-gradient-to-r from-brand-alt to-brand animate-pulse rounded-full" />
     </div>
     <span className="text-xs font-bold text-slate-500 uppercase tracking-widest">
       Carregando...
@@ -111,7 +111,7 @@ const MainLayout: React.FC = () => {
             className="w-48 h-auto object-contain drop-shadow-2xl animate-pulse"
           />
           <div className="w-52 h-1.5 bg-raised rounded-full overflow-hidden relative">
-            <div className="absolute inset-0 bg-gradient-to-r from-brand to-brand-alt animate-pulse rounded-full" />
+            <div className="absolute inset-0 bg-gradient-to-r from-brand-alt to-brand animate-pulse rounded-full" />
           </div>
         </div>
       </div>
@@ -138,7 +138,7 @@ const MainLayout: React.FC = () => {
             className="w-24 h-24 object-contain drop-shadow-[0_0_15px_rgba(228,0,126,0.5)] animate-bounce"
           />
           <div className="w-52 h-1.5 bg-raised rounded-full overflow-hidden relative">
-            <div className="absolute inset-0 bg-gradient-to-r from-brand to-brand-alt animate-pulse rounded-full" />
+            <div className="absolute inset-0 bg-gradient-to-r from-brand-alt to-brand animate-pulse rounded-full" />
           </div>
           <p className="text-xs font-bold text-slate-400 tracking-wide">
             Carregando painel e sincronizando demandas...
@@ -151,15 +151,15 @@ const MainLayout: React.FC = () => {
   const canManage = isManagerOrAdmin(currentUser);
 
   return (
-    <div className="h-screen w-full overflow-hidden bg-canvas text-[#F1F2F2] flex flex-col lg:flex-row antialiased">
-      {/* Navigation Sidebar */}
+    <div className="h-screen w-full overflow-hidden bg-canvas text-white flex flex-col antialiased">
+      {/* Navegação do celular (barra de baixo + gaveta). No desktop ela fica nas pílulas do Header. */}
       <Sidebar />
 
       {/* Main View Area */}
-      <div className="flex-1 flex flex-col min-w-0 h-full">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <Header />
 
-        <main className="flex-1 p-4 pb-20 sm:p-8 sm:pb-24 lg:pb-8 overflow-y-auto flex flex-col min-h-0">
+        <main className="flex-1 px-4 pt-2 pb-20 sm:px-8 sm:pb-24 lg:pb-8 overflow-y-auto flex flex-col min-h-0">
           <Suspense fallback={<ViewLoadingFallback />}>
             {activeTab === 'dashboard' && <DashboardView />}
             {activeTab === 'tasks' && <TasksView />}

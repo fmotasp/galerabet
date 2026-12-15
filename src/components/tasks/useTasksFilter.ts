@@ -172,7 +172,7 @@ export const useTasksFilter = ({
                 {
                   id: cId,
                   name: clientName,
-                  color: p.color || '#10B981',
+                  color: p.labelColor || p.iconColor || '#10B981',
                   icon: getClientLogoFallback(clientName, p.logoUrl),
                 },
               ];
@@ -184,7 +184,7 @@ export const useTasksFilter = ({
               {
                 id: p.id,
                 name: p.name,
-                color: p.color || '#10B981',
+                color: p.labelColor || p.iconColor || '#10B981',
                 icon: getClientLogoFallback(p.name, p.logoUrl),
               },
             ],

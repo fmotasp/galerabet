@@ -1,11 +1,78 @@
 import React, { useState, useEffect } from 'react';
-import { Lightbulb, CheckCircle2, Circle, Trash2, Plus, Clock } from 'lucide-react';
+import { Check, Trash2, Plus, MoreHorizontal, RotateCcw, CheckCircle2, Lightbulb } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { SystemSuggestion } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { useEmployees } from '../../context/EmployeesContext';
-import { Button, Input } from '../ui';
+import { Avatar, Button, PageHeader } from '../ui';
 import { confirmDialog } from '../../lib/dialogs';
+
+/** "12 dez" a partir da data ISO. */
+const formatShortDate = (iso?: string) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace(/\./g, '').replace(' de ', ' ');
+};
+
+interface RowMenuItem {
+  label: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  danger?: boolean;
+}
+
+/** Menu "..." no fim da linha (Figma). Chama as mesmas ações de antes. */
+const RowMenu: React.FC<{ label: string; items: RowMenuItem[] }> = ({ label, items }) => {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  return (
+    <div className="relative flex justify-end shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="h-8 w-8 inline-flex items-center justify-center rounded-full text-fg-muted hover:text-white hover:bg-panel transition-colors cursor-pointer"
+      >
+        <MoreHorizontal className="w-4 h-4" />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <div
+            role="menu"
+            className="absolute right-0 top-9 z-40 min-w-[180px] rounded-2xl bg-popover border !border-line-strong p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.45)]"
+          >
+            {items.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  item.onClick();
+                }}
+                className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-colors cursor-pointer ${
+                  item.danger ? 'text-danger hover:bg-danger-soft' : 'text-white hover:bg-panel'
+                }`}
+              >
+                <span className="shrink-0 [&_svg]:w-3.5 [&_svg]:h-3.5">{item.icon}</span>
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
 
 export const SuggestionsView: React.FC = () => {
   const { currentUser, addToast } = useApp();
@@ -112,151 +179,139 @@ export const SuggestionsView: React.FC = () => {
   const pending = suggestions.filter(s => s.status === 'pending');
   const completed = suggestions.filter(s => s.status === 'completed');
 
-  return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div className="flex items-center justify-between mb-8">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-yellow-500 to-amber-500 flex items-center justify-center shadow-lg shadow-yellow-500/20">
-            <Lightbulb className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-semibold text-white tracking-tight">Sugestões de Melhorias</h1>
-            <p className="text-sm font-medium text-slate-400">
-              Checklist de ideias e melhorias sugeridas pelos gestores.
-            </p>
-          </div>
-        </div>
-      </div>
+  const total = suggestions.length;
+  const progressPct = total > 0 ? Math.round((completed.length / total) * 100) : 0;
 
-      {/* Form de Adicionar */}
-      <div className="bg-surface border border-[#222] p-5 rounded-2xl shadow-xl mb-8">
-        <form onSubmit={handleAdd} className="flex gap-3">
-          <div className="flex-1">
-            <Input
-              placeholder="Descreva uma nova sugestão ou melhoria para o sistema..."
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              disabled={isSubmitting}
-              className="bg-raised border-line"
+  const renderRow = (suggestion: SystemSuggestion, isLast: boolean) => {
+    const creator = employees.find((e) => e.id === suggestion.created_by);
+    const done = suggestion.status === 'completed';
+    const suggestedAt = formatShortDate(suggestion.created_at);
+    return (
+      <div
+        key={suggestion.id}
+        className={`flex items-center gap-4 px-4 py-3.5 ${isLast ? '' : 'border-b !border-line'}`}
+      >
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={done}
+          aria-label={done ? 'Reabrir sugestão' : 'Marcar como concluída'}
+          onClick={() => handleToggle(suggestion)}
+          className={`h-5 w-5 shrink-0 rounded-[6px] flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-brand ${
+            done ? 'bg-brand-gradient text-white' : 'border !border-line-strong hover:!border-brand'
+          }`}
+        >
+          {done && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+        </button>
+
+        <div className="flex-1 min-w-0">
+          <p className={`text-sm font-semibold truncate ${done ? 'text-fg-subtle line-through' : 'text-white'}`}>
+            {suggestion.title}
+          </p>
+          {(done || suggestedAt) && (
+            <p className="mt-0.5 text-xs text-fg-muted">
+              {done ? 'Concluída' : ''}
+              {done && suggestedAt ? ' · ' : ''}
+              {suggestedAt ? `Sugerida em ${suggestedAt}` : ''}
+            </p>
+          )}
+        </div>
+
+        {creator && (
+          <div className="hidden sm:flex items-center gap-2 shrink-0 max-w-[200px]" title={`Sugerido por ${creator.name}`}>
+            <Avatar
+              src={creator.avatarUrl}
+              name={creator.name}
+              alt={creator.name}
+              size="xs"
+              className="[&>div]:bg-brand-gradient [&>div]:border-0 [&>div]:text-[9px]"
             />
+            <span className="text-sm text-white truncate">{creator.name}</span>
           </div>
-          <Button 
-            type="submit" 
-            disabled={!newTitle.trim() || isSubmitting}
-            className="gap-2 bg-gradient-to-r from-yellow-600 to-amber-600 hover:from-yellow-500 hover:to-amber-500 text-white border-none shadow-lg shadow-yellow-600/20"
-          >
-            <Plus className="w-4 h-4" />
-            Adicionar
-          </Button>
-        </form>
+        )}
+
+        <RowMenu
+          label={`Ações da sugestão ${suggestion.title}`}
+          items={[
+            done
+              ? { label: 'Reabrir', icon: <RotateCcw />, onClick: () => handleToggle(suggestion) }
+              : { label: 'Marcar como concluída', icon: <CheckCircle2 />, onClick: () => handleToggle(suggestion) },
+            { label: 'Excluir', icon: <Trash2 />, danger: true, onClick: () => handleDelete(suggestion.id) },
+          ]}
+        />
       </div>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-5 pb-16 animate-in fade-in duration-200">
+      <PageHeader
+        title="Sugestões de Melhorias"
+        subtitle="Checklist de ideias e melhorias sugeridas pelos gestores."
+      />
+
+      {/* Nova sugestão */}
+      <form onSubmit={handleAdd} className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-panel bg-surface p-4">
+        <label className="flex-1 min-w-0 h-11 flex items-center rounded-[14px] bg-canvas px-4 border !border-transparent focus-within:!border-brand transition-colors">
+          <input
+            type="text"
+            placeholder="Descreva uma ideia de melhoria para o sistema..."
+            aria-label="Nova sugestão"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            disabled={isSubmitting}
+            className="bg-transparent flex-1 min-w-0 h-full text-sm text-white placeholder:text-fg-subtle focus:!border-transparent focus:!shadow-none disabled:opacity-50"
+          />
+        </label>
+        <Button
+          type="submit"
+          variant="primary"
+          size="md"
+          disabled={!newTitle.trim() || isSubmitting}
+          isLoading={isSubmitting}
+          leftIcon={<Plus className="w-4 h-4" />}
+          className="shrink-0"
+        >
+          Adicionar
+        </Button>
+      </form>
 
       {isLoading ? (
         <div className="flex justify-center p-10">
-          <div className="w-6 h-6 border-2 border-yellow-500 border-t-transparent rounded-full animate-spin" />
+          <div className="w-6 h-6 border-2 border-brand border-t-transparent rounded-full animate-spin" />
         </div>
       ) : (
-        <div className="space-y-8">
-          {/* Pendentes */}
-          <div className="space-y-3">
-            <div className="flex items-center gap-2 mb-4">
-              <Clock className="w-4 h-4 text-amber-500" />
-              <h2 className="text-base font-semibold text-white tracking-tight">
-                Pendentes ({pending.length})
-              </h2>
-            </div>
-            
-            {pending.length === 0 ? (
-              <div className="p-8 text-center border-2 border-dashed border-[#222] rounded-2xl text-slate-500 font-medium">
-                Nenhuma sugestão pendente no momento.
-              </div>
-            ) : (
-              <div className="grid gap-2">
-                {pending.map(suggestion => {
-                  const creator = employees.find(e => e.id === suggestion.created_by);
-                  return (
-                    <div 
-                      key={suggestion.id}
-                      className="flex items-center gap-4 bg-surface border border-[#222] p-4 rounded-xl hover:border-amber-500/30 transition-colors group"
-                    >
-                      <button aria-label="Marcar como concluída" 
-                        onClick={() => handleToggle(suggestion)}
-                        className="text-slate-500 hover:text-amber-500 transition-colors flex-shrink-0"
-                      >
-                        <Circle className="w-6 h-6" />
-                      </button>
-                      
-                      <div className="flex-1 flex flex-col justify-center">
-                        <span className="text-slate-200 font-medium">{suggestion.title}</span>
-                        {creator && (
-                          <span className="text-xs text-slate-500 mt-1">
-                            Sugerido por <span className="font-semibold text-slate-400">{creator.name}</span>
-                          </span>
-                        )}
-                      </div>
-
-                      <button aria-label="Excluir"
-                        onClick={() => handleDelete(suggestion.id)}
-                        className="text-slate-600 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 p-2"
-                        title="Excluir"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+        <>
+          {/* Contagem + progresso */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[13px] font-medium text-fg-muted">
+              Pendentes <span className="text-white tabular-nums">({pending.length})</span>
+              <span className="mx-2 text-fg-subtle">·</span>
+              Concluídas <span className="text-white tabular-nums">({completed.length})</span>
+            </p>
+            {total > 0 && (
+              <span className="rounded-full bg-surface px-3 py-1.5 text-xs font-medium text-white tabular-nums">
+                {completed.length} de {total} concluídas · {progressPct}%
+              </span>
             )}
           </div>
 
-          {/* Concluídas */}
-          {completed.length > 0 && (
-            <div className="space-y-3 pt-6 border-t border-[#222]">
-              <div className="flex items-center gap-2 mb-4">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                <h2 className="text-base font-semibold text-white tracking-tight">
-                  Concluídas ({completed.length})
-                </h2>
-              </div>
-              
-              <div className="grid gap-2 opacity-60">
-                {completed.map(suggestion => {
-                  const creator = employees.find(e => e.id === suggestion.created_by);
-                  return (
-                    <div 
-                      key={suggestion.id}
-                      className="flex items-center gap-4 bg-surface border border-[#222] p-4 rounded-xl"
-                    >
-                      <button aria-label="Reabrir sugestão" 
-                        onClick={() => handleToggle(suggestion)}
-                        className="text-emerald-500 hover:text-slate-400 transition-colors flex-shrink-0"
-                      >
-                        <CheckCircle2 className="w-6 h-6" />
-                      </button>
-                      
-                      <div className="flex-1 flex flex-col justify-center">
-                        <span className="text-slate-400 font-medium line-through">{suggestion.title}</span>
-                        {creator && (
-                          <span className="text-xs text-slate-500 mt-1">
-                            Sugerido por <span className="font-semibold text-slate-400">{creator.name}</span>
-                          </span>
-                        )}
-                      </div>
-
-                      <button aria-label="Excluir"
-                        onClick={() => handleDelete(suggestion.id)}
-                        className="text-slate-600 hover:text-red-400 transition-colors p-2"
-                        title="Excluir"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+          {total === 0 ? (
+            <div className="rounded-panel bg-surface p-12 text-center">
+              <Lightbulb className="w-10 h-10 text-fg-subtle mx-auto mb-3" />
+              <p className="text-sm font-medium text-white">Nenhuma sugestão pendente no momento.</p>
+              <p className="mt-1 text-xs text-fg-muted">Descreva uma ideia acima e clique em Adicionar.</p>
+            </div>
+          ) : (
+            <div className="rounded-panel bg-surface p-2">
+              {pending.length === 0 && (
+                <p className="px-4 py-3.5 text-sm text-fg-muted border-b !border-line">Nenhuma sugestão pendente no momento.</p>
+              )}
+              {pending.map((s, i) => renderRow(s, i === pending.length - 1 && completed.length === 0))}
+              {completed.map((s, i) => renderRow(s, i === completed.length - 1))}
             </div>
           )}
-        </div>
+        </>
       )}
     </div>
   );

@@ -1,11 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Trash2, Palette, UserCheck, AlertCircle, KeyRound, Eye, EyeOff, Copy, Check, Camera, Upload, X } from 'lucide-react';
+import { Trash2, AlertCircle, Eye, EyeOff, Copy, Check, UsersRound, Loader2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Employee } from '../../types';
 import { supabase } from '../../lib/supabase';
-import { Button, Input, Modal } from '../ui';
+import { Modal } from '../ui';
 import { uploadEmployeeAvatarToDrive } from '../../lib/googleDrive';
+import { AvatarCropDialog, validateAvatarFile } from '../common/AvatarCropDialog';
 import { confirmDialog } from '../../lib/dialogs';
+
+// Figma · Novo funcionário: rótulo 13, campo rounded-xl bg-canvas px-3.5 py-3
+const labelCls = 'block text-[13px] leading-[19px] font-medium text-white mb-2';
+const fieldCls =
+  'w-full !bg-canvas !border !border-transparent focus:!border-brand rounded-xl px-3.5 py-3 text-sm font-medium text-white placeholder:text-fg-subtle transition-colors disabled:opacity-50';
+const Required = () => <span className="text-danger ml-1">*</span>;
 
 export const EmployeeModal: React.FC = () => {
   const {
@@ -42,6 +49,7 @@ export const EmployeeModal: React.FC = () => {
   const [avatarPreview, setAvatarPreview] = useState('');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [avatarToCrop, setAvatarToCrop] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const LABEL_COLORS = [
@@ -144,22 +152,25 @@ export const EmployeeModal: React.FC = () => {
     addToast('Senha Copiada 📋', 'Senha copiada para a área de transferência.', 'info');
   };
 
+  // Foto escolhida: confere e abre o recorte; o envio ao Drive acontece ao salvar
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      addToast('Formato inválido ⚠️', 'Selecione apenas arquivos de imagem (JPG, PNG, WebP).', 'warning');
+    const error = validateAvatarFile(file);
+    if (error) {
+      addToast('Foto não aceita', error, 'warning');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      addToast('Arquivo muito grande ⚠️', 'A foto deve ter no máximo 5MB.', 'warning');
-      return;
-    }
-    setAvatarFile(file);
-    // Local preview while uploading
+    setAvatarToCrop(file);
+  };
+
+  const handleAvatarCropped = (cropped: File) => {
+    setAvatarFile(cropped);
+    setAvatarToCrop(null);
     const reader = new FileReader();
     reader.onload = (ev) => setAvatarPreview(ev.target?.result as string);
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(cropped);
   };
 
   const handleRemoveAvatar = () => {
@@ -455,105 +466,127 @@ export const EmployeeModal: React.FC = () => {
     }
   };
 
+  const initials = formData.name
+    ? formData.name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)
+    : '??';
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      size="sm"
-      className="!bg-surface"
-      icon={<UserCheck className="w-4 h-4" />}
-      title={editingEmployee ? 'Editar Membro da Equipe' : 'Cadastrar Novo Membro'}
+      size="xl"
+      className="sm:max-w-[720px]"
+      icon={<UsersRound />}
+      title={editingEmployee ? 'Editar funcionário' : 'Novo funcionário'}
+      description="Cadastro de colaboradores e gestores da equipe"
+      footer={
+        <>
+          {editingEmployee ? (
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={async () => {
+                if (await confirmDialog({ message: `Tem certeza que deseja remover ${editingEmployee.name}?`, tone: 'danger' })) {
+                  deleteEmployee(editingEmployee.id);
+                  handleClose();
+                }
+              }}
+              className="inline-flex items-center gap-2 px-4 py-3 rounded-[14px] text-sm font-semibold text-danger hover:bg-danger-soft transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              Excluir
+            </button>
+          ) : (
+            <span />
+          )}
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={handleClose}
+              className="px-5 py-3 rounded-[14px] text-sm font-semibold text-white hover:bg-surface transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="employee-form"
+              disabled={isSubmitting}
+              aria-busy={isSubmitting}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-[14px] bg-brand-gradient text-white text-sm font-semibold hover:brightness-110 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+              {editingEmployee ? 'Salvar alterações' : 'Salvar funcionário'}
+            </button>
+          </div>
+        </>
+      }
     >
       {validationError && (
-        <div className="mb-4 p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-center gap-2.5 text-rose-400 text-xs font-semibold animate-in fade-in duration-150">
+        <div className="mb-5 p-3.5 bg-danger-soft rounded-xl flex items-center gap-2.5 text-danger text-[13px] font-semibold animate-in fade-in duration-150">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{validationError}</span>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Avatar Section */}
-        <div className="flex items-center gap-4 p-3 bg-raised rounded-2xl border border-white/5">
-          {/* Avatar Preview */}
-          <div className="relative shrink-0">
-            {avatarPreview ? (
-              <img
-                src={avatarPreview}
-                alt="Avatar"
-                className="w-16 h-16 rounded-2xl object-cover border-2 border-brand/50 shadow-lg"
-                onError={(e) => {
-                  const target = e.target as HTMLImageElement;
-                  const current = target.src;
-                  const driveMatch =
-                    current.match(/[?&]id=([a-zA-Z0-9_-]+)/) ||
-                    current.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) ||
-                    current.match(/\/d\/([a-zA-Z0-9_-]+)/);
-                  if (driveMatch && driveMatch[1] && !current.includes('thumbnail?id=')) {
-                    target.src = `https://drive.google.com/thumbnail?id=${driveMatch[1]}&sz=w400`;
-                  } else {
-                    setAvatarPreview('');
-                  }
-                }}
-              />
-            ) : (
-              <div
-                className="w-16 h-16 rounded-2xl flex items-center justify-center text-white font-semibold text-xl shadow-lg border-2 border-line-hover"
-                style={{
-                  backgroundColor:
-                    LABEL_COLORS.find((c) => c.id === formData.labelColor)?.hex || '#89609e',
-                }}
-              >
-                {formData.name
-                  ? formData.name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)
-                  : '??'}
-              </div>
-            )}
-            {/* Camera overlay button */}
-            <button aria-label="Trocar foto"
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isSubmitting || isUploadingAvatar}
-              className="absolute -bottom-1.5 -right-1.5 w-6 h-6 bg-brand rounded-full flex items-center justify-center shadow-md hover:bg-brand-dark transition-colors cursor-pointer"
-              title="Trocar foto"
-            >
-              <Camera className="w-3 h-3 text-white" />
-            </button>
-          </div>
+      <form id="employee-form" onSubmit={handleSubmit} className="space-y-5">
+        {/* Foto do perfil */}
+        <div className="flex items-center gap-4">
+          {avatarPreview ? (
+            <img
+              src={avatarPreview}
+              alt="Avatar"
+              className="w-16 h-16 rounded-full object-cover shrink-0"
+              onError={(e) => {
+                const target = e.target as HTMLImageElement;
+                const current = target.src;
+                const driveMatch =
+                  current.match(/[?&]id=([a-zA-Z0-9_-]+)/) ||
+                  current.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) ||
+                  current.match(/\/d\/([a-zA-Z0-9_-]+)/);
+                if (driveMatch && driveMatch[1] && !current.includes('thumbnail?id=')) {
+                  target.src = `https://drive.google.com/thumbnail?id=${driveMatch[1]}&sz=w400`;
+                } else {
+                  setAvatarPreview('');
+                }
+              }}
+            />
+          ) : (
+            <div className="w-16 h-16 rounded-full bg-brand-gradient flex items-center justify-center text-white font-semibold text-xl shrink-0">
+              {initials}
+            </div>
+          )}
 
-          {/* Upload controls */}
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-bold text-slate-200 mb-1">
-              {avatarPreview ? 'Foto selecionada' : 'Foto de perfil'}
-            </p>
-            <p className="text-xs text-slate-400 mb-2 leading-relaxed">
-              {avatarFile
-                ? `📎 ${avatarFile.name} · será enviada para o Drive`
-                : avatarUrl
-                ? '✅ Foto salva no Google Drive'
-                : 'JPG, PNG ou WebP · máx. 5MB · salvo no Google Drive'}
-            </p>
-            <div className="flex items-center gap-2">
-              <button aria-label="Enviar foto"
+            <p className="text-sm leading-[21px] font-semibold text-white mb-2">Foto do perfil</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isSubmitting || isUploadingAvatar}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-chip hover:bg-line-hover border border-line-hover text-slate-200 hover:text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                className="px-5 py-2.5 rounded-full border border-line-strong text-sm font-semibold text-white hover:bg-panel transition-colors cursor-pointer disabled:opacity-50"
               >
-                <Upload className="w-3 h-3" />
-                <span>{avatarPreview ? 'Trocar foto' : 'Enviar foto'}</span>
+                {avatarPreview ? 'Trocar foto' : 'Enviar foto'}
               </button>
               {avatarPreview && (
                 <button
                   type="button"
                   onClick={handleRemoveAvatar}
                   disabled={isSubmitting}
-                  className="flex items-center gap-1 px-2.5 py-1.5 text-slate-400 hover:text-rose-400 rounded-xl text-xs font-bold transition-colors cursor-pointer hover:bg-rose-950/20"
+                  className="px-4 py-2.5 rounded-full text-sm font-semibold text-white hover:bg-panel hover:text-danger transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <X className="w-3 h-3" />
-                  <span>Remover</span>
+                  Remover
                 </button>
               )}
             </div>
+            <p className="text-xs leading-[17px] text-fg-subtle mt-2 truncate">
+              {avatarFile
+                ? `${avatarFile.name} · será enviada para o Drive`
+                : avatarUrl
+                ? 'Foto salva no Google Drive'
+                : 'JPG, PNG ou WebP · você ajusta o enquadramento antes de salvar'}
+            </p>
           </div>
 
           {/* Hidden file input */}
@@ -564,64 +597,114 @@ export const EmployeeModal: React.FC = () => {
             className="hidden"
             onChange={handleFileSelect}
           />
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-slate-300 mb-1.5">
-            Nome Completo <span className="text-rose-500">*</span>
-          </label>
-          <Input
-            type="text"
-            required
-            autoFocus
-            disabled={isSubmitting}
-            placeholder="Ex: Felipe Mota, Rafael Barbosa..."
-            value={formData.name}
-            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-            className="!bg-canvas !border-white/5 focus:!border-brand"
+          <AvatarCropDialog
+            file={avatarToCrop}
+            onCancel={() => setAvatarToCrop(null)}
+            onConfirm={handleAvatarCropped}
           />
         </div>
 
-        <div>
-          <label className="block text-xs font-bold text-slate-300 mb-1.5">
-            E-mail de Login <span className="text-rose-500">*</span>
-          </label>
-          <Input
-            type="email"
-            required
-            disabled={isSubmitting}
-            placeholder="exemplo@gmail.com ou usuario@empresa.com"
-            value={formData.email}
-            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-            className="!bg-canvas !border-white/5 focus:!border-brand"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 gap-y-5">
+          <div>
+            <label htmlFor="employee-name" className={labelCls}>
+              Nome completo<Required />
+            </label>
+            <input
+              id="employee-name"
+              type="text"
+              required
+              autoFocus
+              disabled={isSubmitting}
+              placeholder="Ex: Felipe Mota, Rafael Barbosa..."
+              value={formData.name}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              className={fieldCls}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="employee-email" className={labelCls}>
+              E-mail<Required />
+            </label>
+            <input
+              id="employee-email"
+              type="email"
+              required
+              disabled={isSubmitting}
+              placeholder="exemplo@gmail.com ou usuario@empresa.com"
+              value={formData.email}
+              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+              className={fieldCls}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="employee-role" className={labelCls}>Cargo</label>
+            <input
+              id="employee-role"
+              type="text"
+              list="role-suggestions"
+              disabled={isSubmitting}
+              placeholder="Ex: Designer, Video Maker, Gestor, Copywriter..."
+              value={formData.role}
+              onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+              className={fieldCls}
+            />
+            <datalist id="role-suggestions">
+              <option value="Designer" />
+              <option value="Video Maker" />
+              <option value="Diretor de Arte" />
+              <option value="Motion Designer" />
+              <option value="Copywriter / Redator" />
+              <option value="Gestor" />
+              <option value="Social Media" />
+              <option value="Desenvolvedor Frontend" />
+              <option value="Administrador" />
+            </datalist>
+          </div>
+
+          <div>
+            <label htmlFor="employee-department" className={labelCls}>Equipe</label>
+            <input
+              id="employee-department"
+              type="text"
+              list="dept-suggestions"
+              disabled={isSubmitting}
+              placeholder="Ex: Design, Audiovisual, Gestão, Conteúdo..."
+              value={formData.department}
+              onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+              className={fieldCls}
+            />
+            <datalist id="dept-suggestions">
+              <option value="Design" />
+              <option value="Audiovisual" />
+              <option value="Gestão" />
+              <option value="Marketing" />
+              <option value="Conteúdo" />
+              <option value="Tecnologia" />
+            </datalist>
+          </div>
         </div>
 
         {editingEmployee ? (
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5 text-brand" />
-                <span>Senha Atual do Colaborador</span>
+            <div className="flex items-center justify-between gap-3 mb-2">
+              <label htmlFor="employee-password" className="text-[13px] leading-[19px] font-medium text-white">
+                Senha atual do colaborador
               </label>
-              <span className="text-[11px] font-medium">
+              <span className="text-[11px] font-semibold">
                 {formData.password === '123456' ? (
-                  <span className="text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
-                    Padrão inicial (123456)
-                  </span>
+                  <span className="text-gold bg-panel px-2.5 py-1 rounded-full">Padrão inicial (123456)</span>
                 ) : formData.password ? (
-                  <span className="text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
-                    Nova senha pessoal ativa
-                  </span>
+                  <span className="text-positive bg-panel px-2.5 py-1 rounded-full">Nova senha pessoal ativa</span>
                 ) : (
-                  <span className="text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded-md border border-sky-500/20">
-                    Senha alterada pelo usuário
-                  </span>
+                  <span className="text-fg-muted bg-panel px-2.5 py-1 rounded-full">Senha alterada pelo usuário</span>
                 )}
               </span>
             </div>
-            <div className="relative flex items-center">
-              <Input
+            <div className="relative">
+              <input
+                id="employee-password"
                 type={showPassword ? 'text' : 'password'}
                 name="new_employee_password"
                 autoComplete="new-password"
@@ -635,34 +718,32 @@ export const EmployeeModal: React.FC = () => {
                 }
                 value={formData.password}
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                className="!bg-canvas !border-white/5 focus:!border-brand pr-20 font-mono tracking-wider text-xs sm:text-sm"
+                className={`${fieldCls} pr-24`}
               />
-              <div className="absolute right-2 flex items-center gap-1 text-slate-400">
+              <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5 text-white">
                 {formData.password && (
-                  <button aria-label="Copiar senha"
+                  <button
+                    aria-label="Copiar senha"
                     type="button"
                     onClick={handleCopyPassword}
                     title="Copiar senha"
-                    className="p-1.5 hover:text-white rounded-lg hover:bg-chip transition-colors cursor-pointer"
+                    className="w-9 h-9 inline-flex items-center justify-center rounded-lg hover:bg-panel transition-colors cursor-pointer"
                   >
-                    {copiedPassword ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
+                    {copiedPassword ? <Check className="w-[18px] h-[18px] text-positive" /> : <Copy className="w-[18px] h-[18px]" />}
                   </button>
                 )}
-                <button aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                <button
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   title={showPassword ? 'Ocultar senha' : 'Exibir senha'}
-                  className="p-1.5 hover:text-white rounded-lg hover:bg-chip transition-colors cursor-pointer"
+                  className="w-9 h-9 inline-flex items-center justify-center rounded-lg hover:bg-panel transition-colors cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  {showPassword ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
                 </button>
               </div>
             </div>
-            <p className="mt-1.5 text-xs text-slate-400">
+            <p className="mt-2 text-xs leading-[17px] text-fg-muted">
               {formData.password
                 ? 'Esta é a senha atual de login deste membro. Você pode visualizá-la, copiá-la ou alterá-la digitando uma nova senha.'
                 : 'O colaborador já alterou a senha inicial no Supabase Auth. Digite uma nova senha caso queira redefini-la agora.'}
@@ -670,132 +751,33 @@ export const EmployeeModal: React.FC = () => {
           </div>
         ) : (
           <div>
-            <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5 mb-1.5">
-              <KeyRound className="w-3.5 h-3.5 text-brand" />
-              <span>Senha de Acesso (Login)</span>
-            </label>
-            <div className="p-3 rounded-lg border border-line bg-field flex items-center justify-between">
-              <div className="flex flex-col">
-                <span className="text-sm font-medium text-slate-200">Senha padrão: <span className="font-mono text-brand">123456</span></span>
-                <span className="text-xs text-slate-400">O usuário precisará alterar a senha no primeiro acesso.</span>
-              </div>
-            </div>
+            <p className={labelCls}>Senha de Acesso (Login)</p>
+            <div className="w-full bg-canvas rounded-xl px-3.5 py-3 text-sm font-medium text-white font-mono">123456</div>
+            <p className="mt-2 text-xs leading-[17px] text-fg-muted">
+              Senha padrão: 123456 · O usuário precisará alterar a senha no primeiro acesso.
+            </p>
           </div>
         )}
 
         <div>
-          <label className="block text-xs font-bold text-slate-300 mb-1.5">
-            Cargo / Função
-          </label>
-          <Input
-            type="text"
-            list="role-suggestions"
-            disabled={isSubmitting}
-            placeholder="Ex: Designer, Video Maker, Gestor, Copywriter..."
-            value={formData.role}
-            onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-            className="!bg-canvas !border-white/5 focus:!border-brand"
-          />
-          <datalist id="role-suggestions">
-            <option value="Designer" />
-            <option value="Video Maker" />
-            <option value="Diretor de Arte" />
-            <option value="Motion Designer" />
-            <option value="Copywriter / Redator" />
-            <option value="Gestor" />
-            <option value="Social Media" />
-            <option value="Desenvolvedor Frontend" />
-            <option value="Administrador" />
-          </datalist>
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-slate-300 mb-1.5">
-            Departamento / Time
-          </label>
-          <Input
-            type="text"
-            list="dept-suggestions"
-            disabled={isSubmitting}
-            placeholder="Ex: Design, Audiovisual, Gestão, Conteúdo..."
-            value={formData.department}
-            onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-            className="!bg-canvas !border-white/5 focus:!border-brand"
-          />
-          <datalist id="dept-suggestions">
-            <option value="Design" />
-            <option value="Audiovisual" />
-            <option value="Gestão" />
-            <option value="Marketing" />
-            <option value="Conteúdo" />
-            <option value="Tecnologia" />
-          </datalist>
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-slate-300 mb-1.5 flex items-center gap-1.5">
-            <Palette className="w-3.5 h-3.5 text-brand" />
-            Cor de Identificação (Avatar)
-          </label>
-          <div className="grid grid-cols-9 gap-1.5 p-2 bg-canvas rounded-xl border border-white/5">
+          <p className={labelCls}>Cor de identificação</p>
+          <div className="flex flex-wrap gap-2 p-1.5 bg-canvas rounded-[14px] w-fit max-w-full">
             {LABEL_COLORS.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setFormData({ ...formData, labelColor: c.id })}
-                className={`h-7 rounded-lg ${c.bg} transition-all cursor-pointer ${
+                aria-label={c.name}
+                aria-pressed={formData.labelColor === c.id}
+                className={`w-8 h-8 rounded-[10px] ${c.bg} transition-all cursor-pointer ${
                   formData.labelColor === c.id
-                    ? 'ring-2 ring-white scale-110 shadow-md'
+                    ? 'ring-2 ring-white ring-offset-2 ring-offset-canvas'
                     : 'opacity-70 hover:opacity-100'
                 }`}
                 title={c.name}
               />
             ))}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between pt-5 border-t border-white/5 mt-6">
-          {editingEmployee ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={isSubmitting}
-              onClick={async () => {
-                if (await confirmDialog({ message: `Tem certeza que deseja remover ${editingEmployee.name}?`, tone: 'danger' })) {
-                  deleteEmployee(editingEmployee.id);
-                  handleClose();
-                }
-              }}
-              leftIcon={<Trash2 className="w-4 h-4" />}
-              className="px-0 py-0 text-xs text-rose-500 hover:text-rose-400 font-bold hover:bg-transparent"
-            >
-              Excluir
-            </Button>
-          ) : (
-            <div />
-          )}
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="md"
-              disabled={isSubmitting}
-              onClick={handleClose}
-              className="px-4 py-2.5 hover:bg-canvas text-slate-400 hover:text-white rounded-xl text-xs font-bold"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="md"
-              isLoading={isSubmitting}
-              disabled={isSubmitting}
-              className="px-5 py-2.5 shadow-lg text-xs font-semibold"
-            >
-              {editingEmployee ? 'Salvar Alterações' : 'Cadastrar Membro'}
-            </Button>
           </div>
         </div>
       </form>

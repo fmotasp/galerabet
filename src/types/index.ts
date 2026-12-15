@@ -125,6 +125,9 @@ export interface TaskActivityItem {
   description: string;
   timestamp: string;
   details?: string;
+  /** Em mudanças de status: de onde e para onde a tarefa foi (usado para restaurar tarefas arquivadas). */
+  fromStatus?: string;
+  toStatus?: string;
 }
 
 export interface Client {

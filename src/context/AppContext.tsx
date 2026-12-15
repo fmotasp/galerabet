@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { realtimeHub } from '../lib/realtimeHub';
+import { normalizeTaskStatus, withArchivedStatus } from '../lib/taskArchive';
+import { forgetOpenTask, getRememberedOpenTask, NEW_TASK_DRAFT_ID } from '../lib/taskDrafts';
 import {
   NavigationTab,
   Task,
@@ -67,7 +69,7 @@ export interface AppContextType {
 
   // Tasks
   tasks: Task[];
-  addTask: (task: Omit<Task, 'id' | 'createdAt'>) => void;
+  addTask: (task: Omit<Task, 'id' | 'createdAt'>) => Promise<Task>;
   addTasksBulk: (
     list: Omit<Task, 'id' | 'createdAt'>[],
     onProgress?: (done: number, total: number) => void
@@ -76,6 +78,7 @@ export interface AppContextType {
   updateTask: (id: string, updates: Partial<Task>) => void;
   deleteTask: (id: string) => void;
   moveTaskStatus: (id: string, newStatus: TaskStatus) => void;
+  restoreTask: (id: string, columnIds?: string[]) => Promise<void>;
   moveAllBacklogToDoneLocally: () => void;
   toggleFlagTask: (id: string) => void;
   clearAllTasks: () => void;
@@ -267,7 +270,7 @@ const AppFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     );
   };
 
-  const [spineStatuses, setSpineStatuses] = useState<SpineStatusConfig[]>(DEFAULT_SPINE_STATUSES);
+  const [spineStatuses, setSpineStatuses] = useState<SpineStatusConfig[]>(() => withArchivedStatus(DEFAULT_SPINE_STATUSES));
 
   // Helper para persistir alterações de status diretamente no Supabase em tempo real
   const persistStatusesToSupabase = async (nextStatuses: SpineStatusConfig[]) => {
@@ -298,7 +301,7 @@ const AppFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
         if (!error && data && Array.isArray(data.color_palette) && data.color_palette.length > 0) {
           if (isMounted) {
-            setSpineStatuses(data.color_palette as SpineStatusConfig[]);
+            setSpineStatuses(withArchivedStatus(data.color_palette as SpineStatusConfig[]));
           }
         }
       } catch (err) {
@@ -314,7 +317,7 @@ const AppFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       (payload: any) => {
         if (payload.new && Array.isArray(payload.new.color_palette) && payload.new.color_palette.length > 0) {
           if (isMounted) {
-            setSpineStatuses(payload.new.color_palette as SpineStatusConfig[]);
+            setSpineStatuses(withArchivedStatus(payload.new.color_palette as SpineStatusConfig[]));
           }
         }
       },
@@ -456,7 +459,7 @@ const AppFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       title: row.title,
       description: cleanDescription,
       category: row.category || 'Geral',
-      status: row.status as TaskStatus,
+      status: normalizeTaskStatus(row.status) as TaskStatus,
       dueDate: row.due_date,
       points: Number(row.points) || 0,
       isFlagged: Boolean(row.is_flagged),
@@ -533,11 +536,13 @@ const AppFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
 
     // 2. Se não estiver no cache local inicial, busca diretamente no Supabase pelo ID
-    supabase
-      .from('tasks')
-      .select('*')
-      .eq('id', sharedTaskId)
-      .single()
+    Promise.resolve(
+      supabase
+        .from('tasks')
+        .select('*')
+        .eq('id', sharedTaskId)
+        .single()
+    )
       .then(({ data, error }) => {
         if (!error && data) {
           const mapped = mapDbRowToTask(data);
@@ -550,6 +555,24 @@ const AppFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       })
       .catch((err) => console.warn('Erro ao carregar tarefa compartilhada:', err));
   }, [auth.currentUser, tasksContext.tasks]);
+
+  // Página atualizada com uma tarefa aberta: reabre a mesma tarefa (o rascunho volta junto)
+  const reopenedAfterReloadRef = useRef(false);
+  useEffect(() => {
+    if (reopenedAfterReloadRef.current || !auth.currentUser || !tasksContext.hasFetchedOnce) return;
+    reopenedAfterReloadRef.current = true;
+    const remembered = getRememberedOpenTask();
+    if (!remembered) return;
+    // Link compartilhado (?task=) tem prioridade
+    if (window.location.search.includes('task=') || window.location.hash.includes('task=')) return;
+    if (remembered === NEW_TASK_DRAFT_ID) {
+      setNewTaskModalOpenRaw(true);
+      return;
+    }
+    const localTask = tasksContext.tasks.find((t) => t.id === remembered);
+    if (localTask) setEditingTask(localTask);
+    else forgetOpenTask();
+  }, [auth.currentUser, tasksContext.hasFetchedOnce]);
 
   const openTaskById = async (taskId: string): Promise<boolean> => {
     const local = tasksContext.tasks.find((t) => t.id === taskId);
@@ -596,6 +619,7 @@ const AppFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         updateTask: tasksContext.updateTask,
         deleteTask: tasksContext.deleteTask,
         moveTaskStatus: tasksContext.moveTaskStatus,
+        restoreTask: tasksContext.restoreTask,
         moveAllBacklogToDoneLocally: tasksContext.moveAllBacklogToDoneLocally,
         toggleFlagTask: tasksContext.toggleFlagTask,
         clearAllTasks: tasksContext.clearAllTasks,

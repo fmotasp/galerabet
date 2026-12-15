@@ -29,7 +29,7 @@ const variantStyles: Record<BadgeVariant, string> = {
 
 const dotColors: Record<BadgeVariant, string> = {
   default: 'bg-slate-400',
-  primary: 'bg-brand',
+  primary: 'bg-brand-gradient',
   secondary: 'bg-brand-alt',
   success: 'bg-emerald-400',
   warning: 'bg-amber-400',

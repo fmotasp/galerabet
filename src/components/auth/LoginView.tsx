@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import {
   User,
   Mail,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { supabase } from '../../lib/supabase';
+import { applyTheme, getStoredTheme } from '../../lib/theme';
 
 export const LoginView: React.FC = () => {
   const {
@@ -28,6 +29,12 @@ export const LoginView: React.FC = () => {
     pendingPasswordChangeUser,
     setPendingPasswordChangeUser,
   } = useApp();
+
+  // A tela de login foi desenhada no escuro: fica sempre escura e devolve o tema escolhido ao entrar
+  useLayoutEffect(() => {
+    applyTheme('dark');
+    return () => applyTheme(getStoredTheme());
+  }, []);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -464,7 +471,7 @@ export const LoginView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={firstAccessLoading}
-                  className="w-full py-3.5 bg-gradient-to-r from-brand to-brand-alt hover:opacity-95 text-white rounded-xl text-base font-semibold shadow-lg shadow-brand/25 transition-all active:scale-[0.99] disabled:opacity-50 cursor-pointer text-center"
+                  className="w-full py-3.5 bg-gradient-to-r from-brand-alt to-brand hover:opacity-95 text-white rounded-xl text-base font-semibold shadow-lg shadow-brand/25 transition-all active:scale-[0.99] disabled:opacity-50 cursor-pointer text-center"
                 >
                   {firstAccessLoading ? 'Salvando Senha...' : 'Salvar Nova Senha e Entrar'}
                 </button>
@@ -536,7 +543,7 @@ export const LoginView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3.5 bg-gradient-to-r from-brand to-brand-alt hover:opacity-95 text-white rounded-xl text-base font-semibold shadow-lg shadow-brand/25 transition-all active:scale-[0.99] disabled:opacity-50 cursor-pointer text-center"
+                  className="w-full py-3.5 bg-gradient-to-r from-brand-alt to-brand hover:opacity-95 text-white rounded-xl text-base font-semibold shadow-lg shadow-brand/25 transition-all active:scale-[0.99] disabled:opacity-50 cursor-pointer text-center"
                 >
                   {loading ? 'Entrando...' : 'Entrar'}
                 </button>
@@ -633,7 +640,7 @@ export const LoginView: React.FC = () => {
             <button
               type="button"
               onClick={() => setInfoModal(null)}
-              className="w-full py-3 bg-brand hover:bg-brand-dark text-white rounded-xl text-xs font-semibold transition-all shadow-md cursor-pointer"
+              className="w-full py-3 bg-brand-gradient hover:brightness-110 text-white rounded-xl text-xs font-semibold transition-all shadow-md cursor-pointer"
             >
               Entendido
             </button>
@@ -688,11 +695,11 @@ export const LoginView: React.FC = () => {
             {/* Countdown & Loading Status Indicator */}
             <div className="space-y-3 pt-2">
               <div className="flex items-center justify-center gap-2.5">
-                <div className="w-2.5 h-2.5 rounded-full bg-brand animate-ping shrink-0" />
+                <div className="w-2.5 h-2.5 rounded-full bg-brand-gradient animate-ping shrink-0" />
                 <span className="text-xs font-bold text-slate-200">
                   Carregando os dados...
                 </span>
-                <span className="px-2.5 py-0.5 rounded-lg bg-brand text-white font-semibold text-xs shadow-md">
+                <span className="px-2.5 py-0.5 rounded-lg bg-brand-gradient text-white font-semibold text-xs shadow-md">
                   {countdown}s
                 </span>
               </div>
@@ -700,7 +707,7 @@ export const LoginView: React.FC = () => {
               {/* 5-second dynamic progress bar */}
               <div className="w-64 h-2 bg-line rounded-full overflow-hidden relative shadow-inner p-0.5 border border-white/5">
                 <div
-                  className="h-full bg-gradient-to-r from-brand via-pink-500 to-brand-alt rounded-full transition-all duration-1000 ease-linear shadow-xs"
+                  className="h-full bg-gradient-to-r from-brand-alt to-brand rounded-full transition-all duration-1000 ease-linear shadow-xs"
                   style={{ width: `${Math.min(100, Math.max(10, ((5 - countdown + 1) / 5) * 100))}%` }}
                 />
               </div>

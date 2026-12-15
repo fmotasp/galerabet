@@ -9,9 +9,18 @@
     <meta name="description" content="RioSãoPaulo - Gestão de Demandas, Tarefas e Equipe." />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+      // Aplica o tema salvo antes do app carregar, para a tela não piscar no tema errado
+      try {
+        if (localStorage.getItem('rsp-theme') === 'light') {
+          document.documentElement.setAttribute('data-theme', 'light');
+          document.documentElement.style.colorScheme = 'light';
+        }
+      } catch (e) {}
+    </script>
   </head>
-  <body class="font-sans antialiased bg-[#101010] text-[#F1F2F2] selection:bg-[#E4007E]/40 selection:text-white">
+  <body class="font-sans antialiased bg-canvas selection:bg-brand/30">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

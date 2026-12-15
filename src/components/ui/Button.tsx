@@ -14,11 +14,11 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    'bg-gradient-to-r from-brand to-brand-alt hover:opacity-95 text-white font-semibold shadow-md shadow-brand/25 active:scale-98 border border-transparent',
+    'bg-brand-gradient hover:brightness-110 text-white font-semibold active:scale-98 border border-transparent',
   secondary:
-    'bg-raised hover:bg-line text-slate-200 hover:text-white border border-line hover:border-line-hover font-medium active:scale-98',
+    'bg-surface hover:bg-line text-white border border-line-strong hover:border-line-hover font-semibold active:scale-98',
   danger:
-    'bg-raised hover:bg-rose-950/40 text-rose-500 font-medium border border-line hover:border-rose-900/50 active:scale-98',
+    'bg-danger-soft hover:brightness-125 text-danger font-semibold border border-transparent active:scale-98',
   outline:
     'bg-transparent hover:bg-field text-slate-300 hover:text-white border border-line hover:border-slate-500 font-medium active:scale-98',
   ghost:
@@ -26,10 +26,10 @@ const variantStyles: Record<ButtonVariant, string> = {
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: 'px-3 py-1.5 text-sm rounded-xl gap-1.5',
-  md: 'px-4 py-2.5 text-sm rounded-xl gap-2',
-  lg: 'px-6 py-3 text-base rounded-xl font-semibold gap-2.5',
-  icon: 'p-2 rounded-xl aspect-square flex items-center justify-center',
+  sm: 'px-3.5 py-1.5 text-[13px] rounded-full gap-1.5',
+  md: 'px-[18px] py-2.5 text-sm rounded-full gap-2',
+  lg: 'px-6 py-3 text-[15px] rounded-[14px] font-semibold gap-2.5',
+  icon: 'p-2 rounded-full aspect-square flex items-center justify-center',
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(

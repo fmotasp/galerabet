@@ -1,21 +1,41 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  Trash2,
-  Building2,
-  Palette,
-  Upload,
-  Image as ImageIcon,
-  BookOpen,
-  FolderArchive,
-  Type,
-  Plus,
-  Link2,
-} from 'lucide-react';
+import { Trash2, Building2, Plus, Link2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Project, BrandColor } from '../../types';
-import { Button, Input, Textarea, Modal } from '../ui';
+import { Modal } from '../ui';
 import { confirmDialog, alertDialog } from '../../lib/dialogs';
 import { normalizeHex, sanitizeHexInput } from '../../lib/colorUtils';
+
+// Figma · Novo cliente: rótulo 13, campo rounded-xl bg-canvas px-3.5 py-3, títulos de seção em rosa
+const labelCls = 'block text-[13px] leading-[19px] font-medium text-white mb-2';
+const fieldCls =
+  'w-full !bg-canvas !border !border-transparent focus:!border-brand rounded-xl px-3.5 py-3 text-sm font-medium text-white placeholder:text-fg-subtle transition-colors';
+const sectionCls = 'text-[11px] leading-4 font-semibold uppercase tracking-[0.06em] text-brand mb-4';
+
+/** Campo de link com o ícone de corrente à esquerda (seção "Links de materiais oficiais"). */
+const LinkField: React.FC<{
+  id: string;
+  label: string;
+  type?: 'url' | 'text';
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+}> = ({ id, label, type = 'url', placeholder, value, onChange }) => (
+  <div>
+    <label htmlFor={id} className={labelCls}>{label}</label>
+    <div className="relative">
+      <Link2 className="w-5 h-5 text-fg-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+      <input
+        id={id}
+        type={type}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`${fieldCls} pl-11`}
+      />
+    </div>
+  </div>
+);
 
 export const ProjectModal: React.FC = () => {
   const {
@@ -192,31 +212,75 @@ export const ProjectModal: React.FC = () => {
     handleClose();
   };
 
+  const initials = formData.name.trim()
+    ? formData.name.trim().split(/\s+/).map((n) => n[0]).join('').toUpperCase().slice(0, 2)
+    : '';
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      size="lg"
-      icon={<Building2 className="w-4 h-4" />}
-      title={editingProject ? 'Editar Cliente & Identidade' : 'Novo Cliente & Identidade'}
-      description="Cadastre informações, paleta de cores e links de materiais oficiais"
-    >
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {/* Seção 1: Dados Gerais do Cliente */}
-        <div className="space-y-4">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-brand flex items-center gap-1.5">
-            <Building2 className="w-3.5 h-3.5" />
-            <span>Dados Principais</span>
-          </h3>
+      size="full"
+      className="sm:max-w-[1000px]"
+      icon={<Building2 />}
+      title={editingProject ? 'Editar cliente' : 'Novo cliente'}
+      description="Dados, paleta e materiais oficiais da marca"
+      footer={
+        <>
+          {editingProject ? (
+            <button
+              type="button"
+              onClick={async () => {
+                if (await confirmDialog({ message: `Deseja realmente excluir o cliente ${editingProject.name}?`, tone: 'danger' })) {
+                  deleteProject(editingProject.id);
+                  handleClose();
+                }
+              }}
+              className="inline-flex items-center gap-2 px-4 py-3 rounded-[14px] text-sm font-semibold text-danger hover:bg-danger-soft transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              Excluir cliente
+            </button>
+          ) : (
+            <span />
+          )}
 
-          {/* Logo do Cliente */}
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="px-5 py-3 rounded-[14px] text-sm font-semibold text-white hover:bg-surface transition-colors cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="project-form"
+              className="px-5 py-3 rounded-[14px] bg-brand-gradient text-white text-sm font-semibold hover:brightness-110 transition-all cursor-pointer"
+            >
+              {editingProject ? 'Salvar alterações' : 'Salvar cliente'}
+            </button>
+          </div>
+        </>
+      }
+    >
+      <form id="project-form" onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Coluna 1: Dados principais e paleta */}
+        <div className="space-y-5 min-w-0">
           <div>
-            <label className="block text-xs font-bold text-slate-300 mb-1.5 flex items-center gap-1.5">
-              <ImageIcon className="w-3.5 h-3.5 text-brand" />
-              <span>Logo / Imagem do Cliente</span>
-            </label>
-            <div className="flex items-center gap-4 p-3 bg-raised border border-line rounded-2xl">
-              <div className="w-14 h-14 rounded-2xl bg-surface border border-line flex items-center justify-center overflow-hidden shrink-0 shadow-inner">
+            <h3 className={sectionCls}>Dados principais</h3>
+
+            {/* Logo do Cliente */}
+            <div className="flex items-end gap-3.5">
+              <button
+                type="button"
+                onClick={() => logoFileInputRef.current?.click()}
+                title="Enviar logo (até 5MB)"
+                aria-label="Enviar logo do cliente"
+                className={`w-16 h-16 rounded-[18px] flex items-center justify-center overflow-hidden shrink-0 cursor-pointer transition-all hover:brightness-110 ${
+                  formData.logoUrl ? 'bg-canvas' : 'bg-brand-gradient text-white'
+                }`}
+              >
                 {formData.logoUrl ? (
                   <img
                     src={formData.logoUrl}
@@ -227,32 +291,36 @@ export const ProjectModal: React.FC = () => {
                       setFormData((p) => ({ ...p, logoUrl: '' }));
                     }}
                   />
+                ) : initials ? (
+                  <span className="text-[15px] font-semibold">{initials}</span>
                 ) : (
-                  <Building2 className="w-6 h-6 text-slate-500" />
+                  <Building2 className="w-6 h-6" aria-hidden="true" />
                 )}
-              </div>
+              </button>
 
-              <div className="flex flex-col gap-2 flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => logoFileInputRef.current?.click()}
-                    leftIcon={<Upload className="w-3.5 h-3.5" />}
-                    className="bg-line-strong hover:bg-line-hover border-line-hover"
-                  >
-                    Upload Logo
-                  </Button>
-                  {formData.logoUrl && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setFormData((p) => ({ ...p, logoUrl: '' }))}
-                      className="px-0 py-0 text-rose-400 hover:text-rose-300 font-bold hover:bg-transparent"
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-3 mb-2">
+                  <label htmlFor="project-logo-url" className="text-[13px] leading-[19px] font-medium text-white">
+                    Logo / Imagem do Cliente
+                  </label>
+                  <div className="flex items-center gap-3 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => logoFileInputRef.current?.click()}
+                      className="text-brand hover:text-white transition-colors cursor-pointer"
                     >
-                      Remover
-                    </Button>
-                  )}
+                      Enviar imagem
+                    </button>
+                    {formData.logoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setFormData((p) => ({ ...p, logoUrl: '' }))}
+                        className="text-fg-muted hover:text-danger transition-colors cursor-pointer"
+                      >
+                        Remover
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <input
                   type="file"
@@ -261,266 +329,176 @@ export const ProjectModal: React.FC = () => {
                   accept="image/png, image/jpeg, image/webp, image/svg+xml"
                   className="hidden"
                 />
-                <input
-                  type="text"
-                  placeholder="Ou cole a URL da imagem/logo..."
-                  value={formData.logoUrl}
-                  onChange={(e) => setFormData((p) => ({ ...p, logoUrl: e.target.value }))}
-                  className="w-full px-2.5 py-1.5 text-xs bg-surface border border-line rounded-lg text-slate-200 placeholder-slate-500 focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30"
-                />
+                <div className="relative">
+                  <Link2 className="w-5 h-5 text-fg-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                  <input
+                    id="project-logo-url"
+                    type="text"
+                    placeholder="Ou cole a URL da imagem/logo..."
+                    value={formData.logoUrl}
+                    onChange={(e) => setFormData((p) => ({ ...p, logoUrl: e.target.value }))}
+                    className={`${fieldCls} pl-11`}
+                  />
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Nome e Categoria */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Nome e Segmento */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 gap-y-5">
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                Nome do Cliente / Marca <span className="text-rose-500">*</span>
+              <label htmlFor="project-name" className={labelCls}>
+                Nome do cliente<span className="text-danger ml-1">*</span>
               </label>
-              <Input
+              <input
+                id="project-name"
                 type="text"
                 required
                 placeholder="Ex: Galera Bet, Nike, Luva Bet..."
                 value={formData.name}
                 onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
-                className="font-bold"
+                className={fieldCls}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                Categoria / Segmento
-              </label>
-              <Input
+              <label htmlFor="project-category" className={labelCls}>Segmento</label>
+              <input
+                id="project-category"
                 type="text"
                 placeholder="Ex: Apostas, Esportes, Moda..."
                 value={formData.category}
                 onChange={(e) => setFormData((prev) => ({ ...prev, category: e.target.value }))}
-                className="font-bold"
+                className={fieldCls}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-300 mb-1.5">
-              Descrição / Orientações Gerais (Opcional)
-            </label>
-            <Textarea
+            <label htmlFor="project-description" className={labelCls}>Observações</label>
+            <textarea
+              id="project-description"
               rows={2}
               placeholder="Observações importantes sobre o cliente ou tom de voz..."
               value={formData.description}
               onChange={(e) => setFormData((prev) => ({ ...prev, description: e.target.value }))}
-              className="resize-none font-medium"
+              className={`${fieldCls} resize-none`}
             />
           </div>
-        </div>
 
-        {/* Seção 2: Paleta de Cores Oficial */}
-        <div className="space-y-3 pt-3 border-t border-line">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-brand flex items-center gap-1.5">
-              <Palette className="w-3.5 h-3.5" />
-              <span>Paleta de Cores da Marca ({formData.colorPalette.length})</span>
-            </h3>
-            <Button
-              variant="secondary"
-              size="sm"
+          {/* Paleta de cores */}
+          <div>
+            <p className={labelCls}>Paleta de cores</p>
+            <div className="space-y-2">
+              {formData.colorPalette.map((color, index) => {
+                const invalid = !!color.hex && !normalizeHex(color.hex);
+                return (
+                  <div key={index} className="flex items-center gap-2.5">
+                    {/* Amostra: o seletor nativo fica invisível por cima da cor */}
+                    <div
+                      className="relative w-10 h-10 rounded-[10px] shrink-0 overflow-hidden"
+                      style={{ backgroundColor: normalizeHex(color.hex) ?? '#808080' }}
+                    >
+                      <input
+                        type="color"
+                        // O seletor só aceita #RRGGBB; código incompleto/ inválido mostra cinza neutro, nunca outra cor da marca
+                        value={normalizeHex(color.hex) ?? '#808080'}
+                        onChange={(e) => handleUpdateColor(index, 'hex', e.target.value.toUpperCase())}
+                        aria-label={`Escolher cor ${index + 1}`}
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      />
+                    </div>
+
+                    <input
+                      type="text"
+                      placeholder="#HEX"
+                      value={color.hex}
+                      maxLength={7}
+                      spellCheck={false}
+                      onChange={(e) => handleUpdateColor(index, 'hex', sanitizeHexInput(e.target.value))}
+                      // Ao sair do campo, completa o código curto (#F00 -> #FF0000)
+                      onBlur={(e) => {
+                        const full = normalizeHex(e.target.value);
+                        if (full && full !== e.target.value) handleUpdateColor(index, 'hex', full);
+                      }}
+                      aria-label={`Código da cor ${index + 1}`}
+                      aria-invalid={invalid}
+                      className={`${invalid ? fieldCls.replace('!border-transparent', '!border-danger') : fieldCls} !w-[120px] shrink-0 uppercase`}
+                    />
+
+                    <input
+                      type="text"
+                      placeholder="Nome (Ex: Primária, Secundária)"
+                      value={color.name}
+                      onChange={(e) => handleUpdateColor(index, 'name', e.target.value)}
+                      aria-label={`Nome da cor ${index + 1}`}
+                      className={`${fieldCls} flex-1 min-w-0`}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveColor(index)}
+                      title="Remover cor"
+                      aria-label="Remover cor"
+                      className="w-8 h-8 shrink-0 inline-flex items-center justify-center rounded-lg text-fg-muted hover:text-danger hover:bg-danger-soft transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-[18px] h-[18px]" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <button
+              type="button"
               onClick={handleAddColor}
-              leftIcon={<Plus className="w-3 h-3 text-brand" />}
-              className="px-2.5 py-1 text-xs"
+              className="mt-3 inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold text-white hover:bg-panel transition-colors cursor-pointer"
             >
-              Adicionar Cor
-            </Button>
-          </div>
-
-          <div className="space-y-2">
-            {formData.colorPalette.map((color, index) => (
-              <div
-                key={index}
-                className="flex items-center gap-2 p-2 bg-raised border border-line rounded-xl"
-              >
-                {/* Color Picker Input */}
-                <div className="relative shrink-0">
-                  <input
-                    type="color"
-                    // O seletor só aceita #RRGGBB; código incompleto/ inválido mostra cinza neutro, nunca outra cor da marca
-                    value={normalizeHex(color.hex) ?? '#808080'}
-                    onChange={(e) => handleUpdateColor(index, 'hex', e.target.value.toUpperCase())}
-                    aria-label={`Escolher cor ${index + 1}`}
-                    className="w-8 h-8 rounded-lg cursor-pointer bg-transparent border-0 p-0"
-                  />
-                </div>
-
-                {/* Hex Text */}
-                <div className="w-24 shrink-0">
-                  <input
-                    type="text"
-                    placeholder="#HEX"
-                    value={color.hex}
-                    maxLength={7}
-                    spellCheck={false}
-                    onChange={(e) => handleUpdateColor(index, 'hex', sanitizeHexInput(e.target.value))}
-                    // Ao sair do campo, completa o código curto (#F00 -> #FF0000)
-                    onBlur={(e) => {
-                      const full = normalizeHex(e.target.value);
-                      if (full && full !== e.target.value) handleUpdateColor(index, 'hex', full);
-                    }}
-                    aria-label={`Código da cor ${index + 1}`}
-                    aria-invalid={!!color.hex && !normalizeHex(color.hex)}
-                    className={`w-full px-2 py-1 bg-surface border rounded-lg text-xs font-mono font-bold text-white uppercase focus:outline-none focus:ring-2 ${
-                      color.hex && !normalizeHex(color.hex)
-                        ? 'border-rose-500/60 focus:border-rose-500 focus:ring-rose-500/30'
-                        : 'border-line focus:border-brand/50 focus:ring-brand/30'
-                    }`}
-                  />
-                </div>
-
-                {/* Nome da Cor */}
-                <div className="flex-1 min-w-0">
-                  <input
-                    type="text"
-                    placeholder="Nome (Ex: Primária, Secundária)"
-                    value={color.name}
-                    onChange={(e) => handleUpdateColor(index, 'name', e.target.value)}
-                    className="w-full px-2 py-1 bg-surface border border-line rounded-lg text-xs font-semibold text-slate-200 placeholder-slate-500 focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30"
-                  />
-                </div>
-
-                {/* Remove Button */}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handleRemoveColor(index)}
-                  className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg"
-                  title="Remover cor"
-                  aria-label="Remover cor"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            ))}
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Adicionar cor
+            </button>
           </div>
         </div>
 
-        {/* Seção 3: Links de Materiais Oficiais */}
-        <div className="space-y-3 pt-3 border-t border-line">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-brand flex items-center gap-1.5">
-            <Link2 className="w-3.5 h-3.5" />
-            <span>Links de Materiais Oficiais</span>
-          </h3>
-
-          <div className="space-y-3">
-            {/* Link Manual da Marca */}
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1 flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                <span>Link do Manual da Marca (Brand Guidelines)</span>
-              </label>
-              <Input
-                type="url"
-                placeholder="https://drive.google.com/... ou link do Notion/Figma/PDF"
-                value={formData.brandManualUrl}
-                onChange={(e) => setFormData((prev) => ({ ...prev, brandManualUrl: e.target.value }))}
-              />
-            </div>
-
-            {/* Link Pack de Logos */}
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1 flex items-center gap-1.5">
-                <FolderArchive className="w-3.5 h-3.5 text-blue-400" />
-                <span>Link do Pack de Logos (Vetores, SVG, PNG, AI)</span>
-              </label>
-              <Input
-                type="url"
-                placeholder="https://drive.google.com/drive/folders/... ou pasta de logos"
-                value={formData.logosPackUrl}
-                onChange={(e) => setFormData((prev) => ({ ...prev, logosPackUrl: e.target.value }))}
-              />
-            </div>
-
-            {/* Link Tipografia / Fontes */}
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1 flex items-center gap-1.5">
-                <Type className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Tipografia / Fontes da Marca (Opcional)</span>
-              </label>
-              <Input
-                type="text"
-                placeholder="Ex: Poppins / Montserrat ou link de download"
-                value={formData.typographyUrl}
-                onChange={(e) => setFormData((prev) => ({ ...prev, typographyUrl: e.target.value }))}
-              />
-            </div>
-
-            {/* Link Tarjas */}
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1 flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5 text-amber-400" />
-                <span>Link para Tarjas (Google Drive)</span>
-              </label>
-              <Input
-                type="url"
-                placeholder="https://drive.google.com/drive/folders/... (link da pasta de tarjas)"
-                value={formData.tarjasUrl || ''}
-                onChange={(e) => setFormData((prev) => ({ ...prev, tarjasUrl: e.target.value }))}
-              />
-            </div>
-
-            {/* Link PSD Base */}
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1 flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5 text-brand" />
-                <span>Link para PSD Base (Google Drive)</span>
-              </label>
-              <Input
-                type="url"
-                placeholder="https://drive.google.com/drive/folders/... (link da pasta de PSD Base)"
-                value={formData.psdBaseUrl || ''}
-                onChange={(e) => setFormData((prev) => ({ ...prev, psdBaseUrl: e.target.value }))}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Footer Actions */}
-        <div className="flex items-center justify-between pt-5 border-t border-line mt-6">
-          {editingProject ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={async () => {
-                if (await confirmDialog({ message: `Deseja realmente excluir o cliente ${editingProject.name}?`, tone: 'danger' })) {
-                  deleteProject(editingProject.id);
-                  handleClose();
-                }
-              }}
-              leftIcon={<Trash2 className="w-4 h-4" />}
-              className="px-3 py-2 text-xs font-bold text-rose-400 hover:text-rose-300 rounded-xl hover:bg-rose-500/10"
-            >
-              Excluir Cliente
-            </Button>
-          ) : (
-            <div />
-          )}
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="md"
-              onClick={handleClose}
-              className="px-4 py-2.5 text-xs font-bold text-slate-400 hover:text-white rounded-xl hover:bg-canvas"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="md"
-              className="px-5 py-2.5 text-xs font-semibold shadow-lg"
-            >
-              {editingProject ? 'Salvar Alterações' : 'Adicionar Cliente'}
-            </Button>
+        {/* Coluna 2: Links de materiais oficiais */}
+        <div className="min-w-0">
+          <h3 className={sectionCls}>Links de materiais oficiais</h3>
+          <div className="space-y-5">
+            <LinkField
+              id="project-brand-manual"
+              label="Link do Manual da Marca (Brand Guidelines)"
+              placeholder="https://drive.google.com/... ou link do Notion/Figma/PDF"
+              value={formData.brandManualUrl}
+              onChange={(v) => setFormData((prev) => ({ ...prev, brandManualUrl: v }))}
+            />
+            <LinkField
+              id="project-logos-pack"
+              label="Link do Pack de Logos (Vetores, SVG, PNG, AI)"
+              placeholder="https://drive.google.com/drive/folders/... ou pasta de logos"
+              value={formData.logosPackUrl}
+              onChange={(v) => setFormData((prev) => ({ ...prev, logosPackUrl: v }))}
+            />
+            <LinkField
+              id="project-typography"
+              label="Tipografia / Fontes da Marca (Opcional)"
+              type="text"
+              placeholder="Ex: Poppins / Montserrat ou link de download"
+              value={formData.typographyUrl}
+              onChange={(v) => setFormData((prev) => ({ ...prev, typographyUrl: v }))}
+            />
+            <LinkField
+              id="project-tarjas"
+              label="Link para Tarjas (Google Drive)"
+              placeholder="https://drive.google.com/drive/folders/... (link da pasta de tarjas)"
+              value={formData.tarjasUrl || ''}
+              onChange={(v) => setFormData((prev) => ({ ...prev, tarjasUrl: v }))}
+            />
+            <LinkField
+              id="project-psd-base"
+              label="Link para PSD Base (Google Drive)"
+              placeholder="https://drive.google.com/drive/folders/... (link da pasta de PSD Base)"
+              value={formData.psdBaseUrl || ''}
+              onChange={(v) => setFormData((prev) => ({ ...prev, psdBaseUrl: v }))}
+            />
           </div>
         </div>
       </form>

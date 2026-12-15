@@ -111,7 +111,7 @@ export const ProjectsView: React.FC = () => {
         <button
           id="btn-new-project"
           onClick={() => setIsNewProjectModalOpen(true)}
-          className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-brand to-brand-alt hover:opacity-95 text-white rounded-xl text-sm font-bold shadow-md shadow-brand/25 transition-all active:scale-98"
+          className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-brand-alt to-brand hover:opacity-95 text-white rounded-xl text-sm font-bold shadow-md shadow-brand/25 transition-all active:scale-98"
         >
           <Plus className="w-4 h-4 text-white stroke-[2.5]" />
           <span>Novo Projeto</span>
@@ -144,7 +144,7 @@ export const ProjectsView: React.FC = () => {
                 onClick={() => setStatusFilter(status)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold capitalize whitespace-nowrap transition-all border ${
                   statusFilter === status
-                    ? 'bg-brand text-white border-brand shadow-sm'
+                    ? 'bg-brand-gradient text-white border-brand shadow-sm'
                     : 'bg-canvas text-slate-400 border-white/5 hover:text-white hover:border-slate-500'
                 }`}
               >
@@ -228,7 +228,7 @@ export const ProjectsView: React.FC = () => {
                         className={`h-full rounded-full transition-all duration-500 ${
                           project.status === 'at_risk'
                             ? 'bg-rose-500'
-                            : 'bg-brand'
+                            : 'bg-brand-gradient'
                         }`}
                         style={{ width: `${project.progress}%` }}
                       />

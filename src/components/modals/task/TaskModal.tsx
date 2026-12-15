@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Trash2, Check, MessageSquare } from 'lucide-react';
+import { AlignLeft, ListChecks, Paperclip, MessageSquare, History, Folder, Loader2, Tag } from 'lucide-react';
 import { useApp } from '../../../context/AppContext';
 import { TaskModalHeader } from './components/TaskModalHeader';
 import { TaskStatusAndDates } from './components/TaskStatusAndDates';
@@ -9,12 +9,15 @@ import { TaskReferenceImagesSection } from './components/TaskReferenceImagesSect
 import { TaskChecklistSection } from './components/TaskChecklistSection';
 import { TaskCommentsSection } from './components/TaskCommentsSection';
 import { TaskDriveAttachmentsTab } from './components/TaskDriveAttachmentsTab';
-import { TaskActivityTimelineTab } from './components/TaskActivityTimelineTab';
+import { TaskActivityTimelineTab, formatRelativeDate } from './components/TaskActivityTimelineTab';
+import { Segmented } from '../../ui/Page';
 import { TaskLightboxModal } from './components/TaskLightboxModal';
 import { useTaskModalForm } from './hooks/useTaskModalForm';
 import { useTaskDriveFiles } from './hooks/useTaskDriveFiles';
 import { confirmDialog } from '../../../lib/dialogs';
 import { useFocusTrap } from '../../../hooks/useFocusTrap';
+import { buildTaskCopy } from '../../../lib/taskCopy';
+import { ARCHIVED_STATUS, isArchivedStatus } from '../../../lib/taskArchive';
 
 // Apenas estes usuários podem alterar os pontos da demanda; os demais mantêm o padrão (1)
 const POINTS_EDITORS = ['giovanni dias', 'felipe mota'];
@@ -29,6 +32,7 @@ export const TaskModal: React.FC = () => {
     updateTask,
     deleteTask,
     moveTaskStatus,
+    restoreTask,
     projects,
     employees,
     currentSprint,
@@ -40,7 +44,13 @@ export const TaskModal: React.FC = () => {
   const canEditPoints = POINTS_EDITORS.some((n) => (currentUser?.name || '').toLowerCase().includes(n));
 
   const isOpen = isNewTaskModalOpen || editingTask !== null;
-  const [activeBottomTab, setActiveBottomTab] = React.useState<'comments' | 'checklists' | 'attachments' | 'references' | 'history'>('comments');
+  // Anexos e referências: qual lista aparece (as duas ficam na mesma seção da página)
+  // Cada tarefa abre em Referências, ou em Finais quando só há arquivos finais (até a pessoa escolher)
+  const [pickedFilesView, setPickedFilesView] = React.useState<'references' | 'finals' | null>(null);
+  useEffect(() => {
+    setPickedFilesView(null);
+  }, [editingTask?.id]);
+  const commentsSectionRef = useRef<HTMLElement>(null);
 
   const {
     activeDrawerTab,
@@ -79,15 +89,13 @@ export const TaskModal: React.FC = () => {
     taskMembers,
     timelineActions,
     handleShareTask,
-    handleCopyTaskLink,
     handleClose,
     handleAddMember,
-    handleMemberClick,
     handleRemoveMember,
     handleToggleLabel,
     handleAddComment,
     handleDeleteComment,
-    handleUploadReferenceImage,
+    handleUploadReferenceImages,
     handleDeleteReferenceImage,
     handleSubmit,
     handleStatusChange,
@@ -136,6 +144,57 @@ export const TaskModal: React.FC = () => {
     addToast,
   });
 
+  const [pendingAction, setPendingAction] = React.useState<'copy' | 'park' | 'restore' | null>(null);
+  const isArchived = Boolean(editingTask && isArchivedStatus(editingTask.status));
+
+  // Faz uma cópia do que está no formulário agora e abre a cópia
+  const handleCopyTask = async () => {
+    if (!editingTask || pendingAction) return;
+    setPendingAction('copy');
+    try {
+      const source = {
+        ...editingTask,
+        title: formData.title || editingTask.title,
+        category: formData.category || editingTask.category,
+        points: formData.points,
+        members: taskMembers,
+      };
+      const copy = await addTask(buildTaskCopy(source, { description: formData.description, checklists }));
+      if (copy) {
+        setEditingTask(copy);
+        addToast('Cópia criada', `"${copy.title}" está no Backlog e já foi aberta.`);
+      }
+    } catch (err) {
+      console.error('Falha ao copiar a tarefa:', err);
+      addToast('Não foi possível copiar', 'Tente de novo em instantes.', 'error');
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  // Arquivar: leva a tarefa para a coluna Arquivado e fecha a janela
+  const handleArchiveTask = async () => {
+    if (!editingTask || pendingAction) return;
+    setPendingAction('park');
+    try {
+      await Promise.resolve(moveTaskStatus(editingTask.id, ARCHIVED_STATUS));
+      handleClose();
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const handleRestoreTask = async () => {
+    if (!editingTask || pendingAction) return;
+    setPendingAction('restore');
+    try {
+      await restoreTask(editingTask.id, spineStatuses.map((st) => st.id));
+      handleClose();
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
   const trapRef = useFocusTrap<HTMLDivElement>(isOpen);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -156,18 +215,82 @@ export const TaskModal: React.FC = () => {
 
   if (!isOpen) return null;
 
+  const handleDeleteTask = async () => {
+    if (!editingTask) return;
+    if (await confirmDialog({ message: `Tem certeza que deseja excluir a tarefa "${formData.title}"?`, tone: 'danger' })) {
+      deleteTask(editingTask.id);
+      handleClose();
+    }
+  };
+
+  // "Comentário" no menu de um arquivo final: rola até os comentários e põe o cursor no campo
+  const goToComments = () => {
+    commentsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.setTimeout(() => document.getElementById('task-comment-input')?.focus(), 350);
+  };
+
+  // Linha de dados abaixo do título: quem criou, quando, e a última alteração (vem do histórico)
+  const shortDate = (value?: string) => {
+    if (!value) return '';
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
+  };
+  const createdAction = timelineActions.find((a) => a.type === 'created');
+  const createdBy = createdAction?.user;
+  const createdOn = shortDate(createdAction?.date || editingTask?.createdAt);
+  const lastChange = timelineActions[0]?.date ? formatRelativeDate(timelineActions[0].date) : '';
+  const metaLine = [
+    createdBy || createdOn ? `criada${createdBy ? ` por ${createdBy}` : ''}${createdOn ? ` em ${createdOn}` : ''}` : '',
+    lastChange ? `última alteração ${lastChange}` : '',
+  ].filter(Boolean);
+
+  const filesView: 'references' | 'finals' =
+    pickedFilesView ?? (referenceImages.length === 0 && attachments.length > 0 ? 'finals' : 'references');
+  const setFilesView = (v: 'references' | 'finals') => setPickedFilesView(v);
+
+  const checklistDone = checklists.filter((c) => c.completed).length;
+  const driveFolderLink =
+    currentDriveFolderUrl ||
+    editingTask?.driveFolderUrl ||
+    (editingTask?.driveFolderId ? `https://drive.google.com/drive/folders/${editingTask.driveFolderId}` : '');
+  const tags = ((editingTask?.tags || []) as string[]).filter(Boolean);
+
+  const sectionTitle = (icon: React.ReactNode, title: string, extra?: React.ReactNode) => (
+    <h3 className="flex items-center gap-2 text-sm font-semibold text-white min-w-0">
+      <span className="text-fg-muted shrink-0">{icon}</span>
+      <span className="truncate">{title}</span>
+      {extra}
+    </h3>
+  );
+  const countBadge = (n: number) => (
+    <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-brand-gradient inline-flex items-center justify-center text-[11px] font-semibold text-white tabular-nums">
+      {n}
+    </span>
+  );
+  const detailLabel = 'block text-[11px] leading-[14px] font-semibold uppercase tracking-[0.06em] text-fg-muted mb-2';
+
   return (
     <div role="dialog" aria-modal="true" aria-label={formData.title ? `Tarefa: ${formData.title}` : 'Tarefa'} className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-6 overflow-hidden animate-in fade-in duration-200">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/80 backdrop-blur-md transition-opacity duration-300 cursor-pointer"
+        className="fixed inset-0 bg-black/85 transition-opacity duration-300 cursor-pointer"
         onClick={handleClose}
       />
 
-      <div ref={trapRef} className="relative w-full max-w-2xl lg:max-w-4xl xl:max-w-6xl h-[calc(100vh-2rem)] sm:h-auto sm:max-h-[95vh] sm:min-h-[600px] bg-surface text-white rounded-t-[32px] sm:rounded-2xl shadow-2xl border-t sm:border border-line overflow-hidden flex flex-col z-10 animate-in slide-in-from-bottom sm:zoom-in-95 duration-300 ease-out">
+      <div
+        ref={trapRef}
+        // Soltar um arquivo fora das áreas de envio não pode abrir a imagem no lugar do sistema
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+        }}
+        className="relative w-full max-w-2xl lg:max-w-4xl xl:max-w-[1152px] h-[calc(100vh-2rem)] sm:h-auto sm:max-h-[95vh] sm:min-h-[600px] bg-surface text-white rounded-t-modal sm:rounded-modal shadow-[0_24px_80px_rgba(0,0,0,0.6)] overflow-hidden flex flex-col z-10 animate-in slide-in-from-bottom sm:zoom-in-95 duration-300 ease-out">
         {/* Mobile Drag Handle Indicator */}
         <div className="w-full flex justify-center pt-3 pb-1 sm:hidden shrink-0 bg-surface">
-          <div className="w-12 h-1.5 bg-white/15 rounded-full" />
+          <div className="w-12 h-1.5 bg-line-strong rounded-full" />
         </div>
 
         <TaskModalHeader
@@ -176,212 +299,249 @@ export const TaskModal: React.FC = () => {
           setFormData={setFormData}
           spineStatuses={spineStatuses}
           attachments={attachments}
+          referenceImages={referenceImages}
           timelineActions={timelineActions}
           activeDrawerTab={activeDrawerTab}
           setActiveDrawerTab={setActiveDrawerTab}
           copiedLink={copiedLink}
           handleShareTask={handleShareTask}
           handleClose={handleClose}
+          selectedLabels={selectedLabels}
+          onCopyTask={handleCopyTask}
+          onArchiveTask={handleArchiveTask}
+          onRestoreTask={handleRestoreTask}
+          onDeleteTask={handleDeleteTask}
+          isArchived={isArchived}
+          pendingAction={pendingAction}
         />
 
-        <form ref={formRef} onSubmit={handleSubmit} className="flex-1 overflow-hidden flex flex-col md:flex-row">
-          {/* Left Column */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-surface flex flex-col">
-            
-            {!editingTask && (
-              <div className="w-full mb-6">
-                <label className="block text-xs font-medium text-slate-200 mb-1.5">
-                  Título da Tarefa <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  id="input-task-title"
-                  type="text"
-                  required
-                  placeholder="Ex: Criar arte da Santa Ceia"
-                  value={formData.title}
-                  onChange={(e) => {
-                    const newTitle = e.target.value;
-                    setFormData((prev) => ({ ...prev, title: newTitle }));
-                  }}
-                  className="w-full p-3 bg-raised border border-line rounded-xl text-sm font-semibold focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30 transition-all text-white placeholder-slate-400"
+        {/* Página única: tudo rola junto (sem abas) */}
+        <form ref={formRef} onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+          <div className="px-4 sm:px-7 pt-4 sm:pt-5 pb-7">
+            {/* Título + linha de dados */}
+            <div className="mb-6">
+              <label htmlFor="input-task-title" className="sr-only">
+                Título da Tarefa (obrigatório)
+              </label>
+              <input
+                id="input-task-title"
+                type="text"
+                required
+                placeholder={editingTask ? 'Título da Demanda' : 'Ex: Criar arte da Santa Ceia'}
+                value={formData.title}
+                onChange={(e) => {
+                  const newTitle = e.target.value;
+                  setFormData((prev) => ({ ...prev, title: newTitle }));
+                }}
+                className="w-full -mx-2 px-2 py-1 !bg-transparent hover:!bg-panel/60 focus:!bg-canvas !rounded-xl text-[22px] sm:text-[26px] leading-[32px] !font-semibold text-white placeholder:text-fg-subtle focus:outline-none transition-colors"
+              />
+              {editingTask && metaLine.length > 0 && (
+                <p className="mt-1.5 text-[13px] text-fg-muted">{metaLine.join(' · ')}</p>
+              )}
+            </div>
+
+            <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_300px] lg:grid-cols-[minmax(0,1fr)_360px] items-start">
+              {/* Conteúdo */}
+              <div className="flex flex-col gap-8 min-w-0">
+                <TaskDescriptionSection
+                  key={editingTask?.id || 'new'}
+                  description={formData.description}
+                  onChange={(val) => setFormData((prev) => ({ ...prev, description: val }))}
+                  isEditingDescription={isEditingDescription}
+                  setIsEditingDescription={setIsEditingDescription}
                 />
+
+                {editingTask && (
+                  <>
+                    <section aria-label="Checklist" className="min-w-0">
+                      <div className="flex items-center justify-between gap-3 mb-3">
+                        {sectionTitle(<ListChecks className="w-4 h-4" />, 'Checklist')}
+                        {checklists.length > 0 && (
+                          <span className="text-xs text-fg-muted tabular-nums">
+                            {checklistDone} de {checklists.length}
+                          </span>
+                        )}
+                      </div>
+                      <TaskChecklistSection
+                        checklists={checklists}
+                        onAddChecklistItem={handleAddChecklistItem}
+                        onToggleChecklistItem={handleToggleChecklistItem}
+                        onDeleteChecklistItem={handleDeleteChecklistItem}
+                      />
+                    </section>
+
+                    <section aria-label="Anexos e referências" className="min-w-0">
+                      <div className="flex items-center justify-between gap-3 mb-3">
+                        {sectionTitle(<Paperclip className="w-4 h-4" />, 'Anexos e referências')}
+                        <button
+                          type="button"
+                          disabled={openingDriveFolder}
+                          onClick={() => {
+                            if (filesView === 'references' && driveFolderLink) {
+                              window.open(driveFolderLink, '_blank', 'noopener,noreferrer');
+                            } else {
+                              handleOpenDeliveredFolder();
+                            }
+                          }}
+                          className="shrink-0 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand hover:underline cursor-pointer disabled:opacity-50"
+                          title={filesView === 'references' ? 'Abrir a pasta da demanda no Google Drive' : 'Abrir a pasta de arquivos entregues no Google Drive'}
+                        >
+                          {openingDriveFolder ? <Loader2 className="w-4 h-4 animate-spin" /> : <Folder className="w-4 h-4" />}
+                          Pasta no Drive
+                        </button>
+                      </div>
+
+                      <Segmented
+                        size="sm"
+                        ariaLabel="Tipo de arquivo"
+                        className="!bg-panel mb-3"
+                        value={filesView}
+                        onChange={setFilesView}
+                        options={[
+                          { value: 'references', label: `Referências (${referenceImages.length})` },
+                          { value: 'finals', label: `Finais (${attachments.length})` },
+                        ]}
+                      />
+
+                      {filesView === 'references' ? (
+                        <TaskReferenceImagesSection
+                          referenceImages={referenceImages}
+                          isUploadingReference={isUploadingReference}
+                          uploadingReferenceName={uploadingReferenceName}
+                          deletingFileIds={deletingFileIds}
+                          driveFolderId={editingTask?.driveFolderId}
+                          driveFolderUrl={editingTask?.driveFolderUrl}
+                          onFilesUpload={handleUploadReferenceImages}
+                          onDeleteReference={handleDeleteReferenceImage}
+                          onPreview={setPreviewingReference}
+                          showDriveButton={false}
+                        />
+                      ) : (
+                        <TaskDriveAttachmentsTab
+                          attachments={attachments}
+                          loadingAttachments={loadingAttachments}
+                          isPostingAttachment={isPostingAttachment}
+                          uploadTotalCount={uploadTotalCount}
+                          uploadProgressCount={uploadProgressCount}
+                          openingDriveFolder={openingDriveFolder}
+                          deletingFileIds={deletingFileIds}
+                          openAttachmentMenuId={openAttachmentMenuId}
+                          setOpenAttachmentMenuId={setOpenAttachmentMenuId}
+                          handleUploadSelectedFileAttachment={handleUploadSelectedFileAttachment}
+                          handleOpenDeliveredFolder={handleOpenDeliveredFolder}
+                          handleDownloadSingleFile={handleDownloadSingleFile}
+                          handleRenameAttachment={handleRenameAttachment}
+                          handleToggleCoverImage={handleToggleCoverImage}
+                          handleDeleteAttachment={handleDeleteAttachment}
+                          editingTask={editingTask}
+                          selectedAttachmentFiles={selectedAttachmentFiles}
+                          setSelectedAttachmentFiles={setSelectedAttachmentFiles}
+                          setActiveBottomTab={(tab) => {
+                            if (tab === 'comments') goToComments();
+                          }}
+                          setNewCommentText={setNewCommentText}
+                          onPreview={setPreviewingReference}
+                          addToast={addToast}
+                          showDriveButton={false}
+                        />
+                      )}
+                    </section>
+
+                    <section ref={commentsSectionRef} aria-label="Comentários" className="min-w-0 scroll-mt-4">
+                      <div className="mb-3">
+                        {sectionTitle(<MessageSquare className="w-4 h-4" />, 'Comentários', countBadge(comments.length))}
+                      </div>
+                      <TaskCommentsSection
+                        comments={comments}
+                        newCommentText={newCommentText}
+                        setNewCommentText={setNewCommentText}
+                        isPostingComment={isPostingComment}
+                        onAddComment={handleAddComment}
+                        onDeleteComment={handleDeleteComment}
+                        currentUser={currentUser}
+                        employees={employees}
+                      />
+                    </section>
+                  </>
+                )}
               </div>
-            )}
 
-            <TaskDescriptionSection
-              description={formData.description}
-              onChange={(val) => setFormData((prev) => ({ ...prev, description: val }))}
-              isEditingDescription={isEditingDescription}
-              setIsEditingDescription={setIsEditingDescription}
-            />
+              {/* Detalhes (no celular vem depois do conteúdo) */}
+              <aside className="flex flex-col gap-4 min-w-0 md:sticky md:top-0 md:max-h-[calc(95vh-112px)] md:overflow-y-auto custom-scrollbar">
+                <div className="rounded-[20px] bg-panel p-4 sm:p-5 flex flex-col gap-[18px]">
+                  <h4 className="text-[15px] leading-[22px] font-semibold text-white">Detalhes</h4>
 
-            {editingTask && (
-              <div className="mt-8">
-                {/* Tabs */}
-                <div className="flex items-center gap-6 border-b border-line -mb-[1px] text-xs font-bold overflow-x-auto pb-0 shrink-0 custom-scrollbar">
-                  {[
-                    { id: 'comments', label: 'Comentários', count: comments.length },
-                    { id: 'checklists', label: 'Subetapas', count: checklists.length },
-                    { id: 'attachments', label: 'Entrega', count: attachments.length },
-                    { id: 'references', label: 'Referências', count: referenceImages.length },
-                    { id: 'history', label: 'Histórico', count: timelineActions.length },
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setActiveBottomTab(tab.id as any)}
-                      className={`py-3 border-b-2 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                        activeBottomTab === tab.id
-                          ? 'border-brand text-brand font-semibold'
-                          : 'border-transparent text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      <span>{tab.label}</span>
-                      <span className="text-slate-500 font-medium">({tab.count})</span>
-                    </button>
-                  ))}
+                  <TaskStatusAndDates
+                    formData={formData}
+                    setFormData={setFormData}
+                    spineStatuses={spineStatuses}
+                    onStatusChange={handleStatusChange}
+                    pointsSlot={
+                      canEditPoints ? (
+                        <label htmlFor="input-task-points" className="w-20 shrink-0" title="Padrão: 1 ponto por demanda. Ex.: demanda com 10 tarefas = 10 pontos.">
+                          <span className="block text-[11px] leading-[14px] font-semibold uppercase tracking-[0.06em] text-fg-muted mb-2">Pontos</span>
+                          <input
+                            id="input-task-points"
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={formData.points}
+                            onChange={(e) => {
+                              const n = Math.floor(Number(e.target.value));
+                              setFormData((prev) => ({ ...prev, points: Number.isFinite(n) && n >= 1 ? n : 1 }));
+                            }}
+                            className="w-full h-11 px-3.5 !bg-canvas !rounded-xl text-sm text-white tabular-nums focus:outline-none"
+                          />
+                        </label>
+                      ) : null
+                    }
+                    middleSlot={
+                      <TaskMembersAndClients
+                        taskMembers={taskMembers}
+                        employees={employees}
+                        projects={projects}
+                        selectedLabels={selectedLabels}
+                        handleAddMember={handleAddMember}
+                        handleRemoveMember={handleRemoveMember}
+                        handleToggleLabel={handleToggleLabel}
+                      />
+                    }
+                  />
+
+                  {tags.length > 0 && (
+                    <div>
+                      <span className={detailLabel}>Etiquetas</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {tags.map((t) => (
+                          <span key={t} className="inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-1 text-xs font-medium text-white">
+                            <Tag className="w-3 h-3 text-fg-muted" />
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="w-full py-3.5 bg-brand-gradient text-white text-sm font-semibold rounded-[14px] transition-all hover:opacity-95 hover:shadow-[0_8px_24px_rgba(228,0,126,0.3)] active:scale-[0.98] flex justify-center items-center gap-2 cursor-pointer"
+                  >
+                    {editingTask ? 'Salvar Alterações' : 'Criar Tarefa'}
+                  </button>
                 </div>
 
-                <div className="pt-6 pb-12">
-                  {activeBottomTab === 'comments' && (
-                    <TaskCommentsSection
-                      comments={comments}
-                      newCommentText={newCommentText}
-                      setNewCommentText={setNewCommentText}
-                      isPostingComment={isPostingComment}
-                      onAddComment={handleAddComment}
-                      onDeleteComment={handleDeleteComment}
-                      currentUser={currentUser}
-                    />
-                  )}
-                  {activeBottomTab === 'checklists' && (
-                    <TaskChecklistSection
-                      checklists={checklists}
-                      onAddChecklistItem={handleAddChecklistItem}
-                      onToggleChecklistItem={handleToggleChecklistItem}
-                      onDeleteChecklistItem={handleDeleteChecklistItem}
-                    />
-                  )}
-                  {activeBottomTab === 'attachments' && (
-                    <TaskDriveAttachmentsTab
-                      attachments={attachments}
-                      loadingAttachments={loadingAttachments}
-                      isPostingAttachment={isPostingAttachment}
-                      uploadTotalCount={uploadTotalCount}
-                      uploadProgressCount={uploadProgressCount}
-                      openingDriveFolder={openingDriveFolder}
-                      deletingFileIds={deletingFileIds}
-                      openAttachmentMenuId={openAttachmentMenuId}
-                      setOpenAttachmentMenuId={setOpenAttachmentMenuId}
-                      handleUploadSelectedFileAttachment={handleUploadSelectedFileAttachment}
-                      handleOpenDeliveredFolder={handleOpenDeliveredFolder}
-                      handleDownloadSingleFile={handleDownloadSingleFile}
-                      handleRenameAttachment={handleRenameAttachment}
-                      handleToggleCoverImage={handleToggleCoverImage}
-                      handleDeleteAttachment={handleDeleteAttachment}
-                      editingTask={editingTask}
-                      selectedAttachmentFiles={selectedAttachmentFiles}
-                      setSelectedAttachmentFiles={setSelectedAttachmentFiles}
-                      setActiveBottomTab={setActiveBottomTab}
-                      setNewCommentText={setNewCommentText}
-                      onPreview={setPreviewingReference}
-                      addToast={addToast}
-                    />
-                  )}
-                  {activeBottomTab === 'references' && (
-                    <TaskReferenceImagesSection
-                      referenceImages={referenceImages}
-                      isUploadingReference={isUploadingReference}
-                      uploadingReferenceName={uploadingReferenceName}
-                      deletingFileIds={deletingFileIds}
-                      driveFolderId={editingTask?.driveFolderId}
-                      driveFolderUrl={editingTask?.driveFolderUrl}
-                      onFileUpload={handleUploadReferenceImage}
-                      onDeleteReference={handleDeleteReferenceImage}
-                      onPreview={setPreviewingReference}
-                    />
-                  )}
-                  {activeBottomTab === 'history' && (
+                {editingTask && (
+                  <div className="rounded-[20px] bg-panel p-4 sm:p-5">
+                    <div className="mb-3">{sectionTitle(<History className="w-4 h-4" />, 'Histórico')}</div>
                     <TaskActivityTimelineTab
-                      editingTask={editingTask!}
+                      editingTask={editingTask}
                       timelineActions={timelineActions}
                       loadingActions={loadingActions}
+                      variant="compact"
                     />
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Right Column */}
-          <div className="relative w-full md:w-[340px] lg:w-[380px] bg-field shadow-[-12px_0_40px_-12px_rgba(0,0,0,0.8)] shrink-0 flex flex-col overflow-hidden">
-            <div className="flex-1 overflow-y-auto flex flex-col p-4 sm:p-6 custom-scrollbar">
-            <div className="flex items-center justify-between gap-3 mb-6">
-              <h4 className="text-xs font-bold text-slate-500 tracking-widest uppercase">Detalhes</h4>
-              {canEditPoints && (
-                <label htmlFor="input-task-points" className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-wider" title="Padrão: 1 ponto por demanda. Ex.: demanda com 10 tarefas = 10 pontos.">
-                  Pontos
-                  <input
-                    id="input-task-points"
-                    type="number"
-                    min={1}
-                    step={1}
-                    value={formData.points}
-                    onChange={(e) => {
-                      const n = Math.floor(Number(e.target.value));
-                      setFormData((prev) => ({ ...prev, points: Number.isFinite(n) && n >= 1 ? n : 1 }));
-                    }}
-                    className="w-16 h-8 px-2 bg-canvas border border-white/5 rounded-lg text-sm font-semibold text-white tabular-nums text-center focus:outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/30"
-                  />
-                </label>
-              )}
-            </div>
-            
-            <div className="space-y-6">
-              <TaskMembersAndClients
-                taskMembers={taskMembers}
-                employees={employees}
-                projects={projects}
-                selectedLabels={selectedLabels}
-                handleAddMember={handleAddMember}
-                handleRemoveMember={handleRemoveMember}
-                handleToggleLabel={handleToggleLabel}
-              />
-              
-               
-
-              <TaskStatusAndDates
-                formData={formData}
-                setFormData={setFormData}
-                spineStatuses={spineStatuses}
-                onStatusChange={handleStatusChange}
-              />
-            </div>
-
-            <div className="mt-8 md:mt-auto pt-6 flex gap-2">
-              {editingTask && (
-                <button aria-label="Excluir Tarefa"
-                  type="button"
-                  onClick={async () => {
-                    if (await confirmDialog({ message: `Tem certeza que deseja excluir a tarefa "${formData.title}"?`, tone: 'danger' })) {
-                      deleteTask(editingTask.id);
-                      handleClose();
-                    }
-                  }}
-                  className="w-12 sm:w-14 shrink-0 flex justify-center items-center bg-raised hover:bg-rose-950/40 text-slate-400 hover:text-rose-500 border border-line hover:border-rose-500/40 rounded-xl transition-all shadow-sm active:scale-95"
-                  title="Excluir Tarefa"
-                >
-                  <Trash2 className="w-5 h-5" />
-                </button>
-              )}
-              <button
-                type="submit"
-                className="flex-1 py-3.5 bg-gradient-to-r from-brand to-brand-alt text-white font-bold rounded-xl transition-all shadow-[0_0_20px_rgba(228,0,126,0.2)] hover:shadow-[0_0_25px_rgba(228,0,126,0.4)] active:scale-95 flex justify-center items-center gap-2"
-              >
-                <Check className="w-5 h-5 stroke-[2.5]" />
-                Salvar Alterações
-              </button>
-            </div>
+                  </div>
+                )}
+              </aside>
             </div>
           </div>
         </form>
