@@ -22,6 +22,7 @@ import {
   saveTaskDraft,
   type TaskTextValues,
 } from '../../../../lib/taskDrafts';
+import type { MediaPreview } from '../../../../lib/attachmentMedia';
 
 export const useTaskModalForm = ({
   isOpen,
@@ -124,7 +125,7 @@ export const useTaskModalForm = ({
   }, [referenceImages]);
   const [isUploadingReference, setIsUploadingReference] = useState(false);
   const [uploadingReferenceName, setUploadingReferenceName] = useState('');
-  const [previewingReference, setPreviewingReference] = useState<{ name: string; url: string } | null>(null);
+  const [previewingReference, setPreviewingReference] = useState<MediaPreview | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const [selectedLabels, setSelectedLabels] = useState<string[]>([]);
@@ -798,7 +799,12 @@ export const useTaskModalForm = ({
                 setAttachments((prev) => {
                   const map = new Map<string, TaskAttachment>();
                   prev.forEach((a) => map.set(a.driveFileId || a.id || a.name, a));
-                  mappedAtts.forEach((ma) => map.set(ma.driveFileId || ma.id || ma.name, ma));
+                  mappedAtts.forEach((ma) => {
+                    const key = ma.driveFileId || ma.id || ma.name;
+                    const saved = map.get(key);
+                    // Mantém a miniatura capturada no envio (ex.: quadro do vídeo), que o Drive não conhece.
+                    map.set(key, saved?.thumbnailUrl?.startsWith('data:image') ? { ...ma, thumbnailUrl: saved.thumbnailUrl } : ma);
+                  });
                   merged = Array.from(map.values());
                   return merged;
                 });

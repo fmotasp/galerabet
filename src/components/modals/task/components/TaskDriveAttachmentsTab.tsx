@@ -13,9 +13,49 @@ import {
   Download,
   Loader2,
   UploadCloud,
+  Play,
 } from 'lucide-react';
 import { Task, TaskAttachment } from '../../../../types';
 import { collectDroppedFiles, getFileRelativePath } from '../../../../lib/droppedFiles';
+import { driveEmbedUrl, driveThumbnailUrl, isInlineImage, isVideoFile, MediaPreview } from '../../../../lib/attachmentMedia';
+
+/**
+ * Prévia de vídeo com botão de play. Usa, nesta ordem: o quadro capturado no envio,
+ * a miniatura que o Drive gera (pode levar alguns minutos depois do upload) e, por fim,
+ * um fundo escuro. Nunca mostra imagem quebrada.
+ */
+const VideoThumb: React.FC<{ name: string; driveFileId: string | null; savedThumb?: string }> = ({ name, driveFileId, savedThumb }) => {
+  const sources = [isInlineImage(savedThumb) ? savedThumb! : '', driveFileId ? driveThumbnailUrl(driveFileId) : ''].filter(Boolean);
+  const [index, setIndex] = useState(0);
+  const src = sources[index];
+
+  return (
+    <>
+      {src ? (
+        <img
+          key={src}
+          src={src}
+          alt={name}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          onError={() => setIndex((i) => i + 1)}
+        />
+      ) : (
+        <span className="absolute inset-0 bg-gradient-to-br from-[#2a1420] via-[#1a1a1f] to-[#2a1a10]" />
+      )}
+      <span className="absolute inset-0 bg-black/20 group-hover:bg-black/35 transition-colors" />
+      <span className="absolute inset-0 flex items-center justify-center">
+        <span className="w-11 h-11 rounded-full bg-black/55 backdrop-blur-sm border border-white/20 flex items-center justify-center text-white group-hover:scale-110 transition-transform">
+          <Play className="w-5 h-5 translate-x-[1px]" fill="currentColor" />
+        </span>
+      </span>
+      <span className="absolute top-2.5 left-2.5 rounded-full bg-black/60 text-white px-2 py-0.5 text-[11px] font-semibold tracking-wide">
+        Vídeo
+      </span>
+    </>
+  );
+};
 
 const formatBytes = (bytes?: number) => {
   if (!bytes) return '';
@@ -49,7 +89,7 @@ export const TaskDriveAttachmentsTab: React.FC<{
   handleToggleCoverImage: (imgUrl: string) => Promise<void>;
   setActiveBottomTab: (tab: 'comments' | 'checklists' | 'attachments' | 'references' | 'history') => void;
   setNewCommentText: React.Dispatch<React.SetStateAction<string>>;
-  onPreview: (preview: { name: string; url: string }) => void;
+  onPreview: (preview: MediaPreview) => void;
   addToast: (title: string, message?: string, type?: any) => void;
   /** Mostra o link "Pasta no Drive" dentro da área de envio (a página única mostra no título da seção). */
   showDriveButton?: boolean;
@@ -153,9 +193,12 @@ export const TaskDriveAttachmentsTab: React.FC<{
               Boolean(att.mimeType?.toLowerCase().includes('zip')) ||
               Boolean(att.mimeType?.toLowerCase().includes('compressed'));
 
+            const isVideo = !isPsd && !isZip && isVideoFile(att);
+
             const isImage =
               !isPsd &&
               !isZip &&
+              !isVideo &&
               (att.mimeType?.startsWith('image/') ||
                 Boolean(att.name.match(/\.(png|jpg|jpeg|gif|webp|svg)$/i)) ||
                 Boolean(att.url?.match(/\.(png|jpg|jpeg|gif|webp)(\?.*)?$/i)) ||
@@ -193,7 +236,19 @@ export const TaskDriveAttachmentsTab: React.FC<{
                 className={`relative rounded-2xl bg-panel overflow-visible flex flex-col transition-opacity ${deletingFileIds.includes(att.id) ? 'opacity-50' : ''}`}
               >
                 {/* Prévia (120px) */}
-                {isImage ? (
+                {isVideo ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onPreview({ name: att.name, url: driveFileId ? driveEmbedUrl(driveFileId) : att.url, kind: 'video', driveFileId })
+                    }
+                    className="relative h-[120px] w-full rounded-t-2xl overflow-hidden bg-canvas cursor-pointer group"
+                    title="Clique para assistir"
+                    aria-label={`Assistir ${att.name}`}
+                  >
+                    <VideoThumb name={att.name} driveFileId={driveFileId} savedThumb={att.thumbnailUrl} />
+                  </button>
+                ) : isImage ? (
                   <div
                     onClick={() => onPreview({ name: att.name, url: previewUrl })}
                     className="relative h-[120px] w-full rounded-t-2xl overflow-hidden bg-brand-soft cursor-pointer group"

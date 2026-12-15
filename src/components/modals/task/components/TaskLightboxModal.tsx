@@ -1,11 +1,15 @@
 import React from 'react';
-import { Image as ImageIcon, ExternalLink, X } from 'lucide-react';
+import { Image as ImageIcon, ExternalLink, X, Play } from 'lucide-react';
+import { MediaPreview } from '../../../../lib/attachmentMedia';
 
 export const TaskLightboxModal: React.FC<{
-  previewingReference: { name: string; url: string } | null;
+  previewingReference: MediaPreview | null;
   onClose: () => void;
 }> = ({ previewingReference, onClose }) => {
   if (!previewingReference) return null;
+  const isVideo = previewingReference.kind === 'video';
+  const driveFileId = previewingReference.driveFileId;
+  const originalUrl = isVideo && driveFileId ? `https://drive.google.com/file/d/${driveFileId}/view` : previewingReference.url;
 
   return (
     <div
@@ -19,17 +23,19 @@ export const TaskLightboxModal: React.FC<{
       >
         <div className="flex items-center gap-3 min-w-0">
           <div className="h-10 w-10 rounded-[12px] bg-brand-gradient text-white flex items-center justify-center shrink-0">
-            <ImageIcon className="w-5 h-5" />
+            {isVideo ? <Play className="w-5 h-5" fill="currentColor" /> : <ImageIcon className="w-5 h-5" />}
           </div>
           <div className="min-w-0">
             <h3 className="text-[15px] leading-[22px] font-semibold truncate">{previewingReference.name}</h3>
-            <p className="text-[13px] text-fg-muted">Imagem de Referência • Visualização em Alta Resolução</p>
+            <p className="text-[13px] text-fg-muted">
+              {isVideo ? 'Vídeo • Reprodução' : 'Imagem de Referência • Visualização em Alta Resolução'}
+            </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           <a
-            href={previewingReference.url}
+            href={originalUrl}
             target="_blank"
             rel="noreferrer"
             download={previewingReference.name}
@@ -54,11 +60,29 @@ export const TaskLightboxModal: React.FC<{
         onClick={(e) => e.stopPropagation()}
         className="relative max-w-4xl max-h-[80vh] flex items-center justify-center rounded-panel overflow-hidden shadow-2xl bg-surface"
       >
-        <img
-          src={previewingReference.url}
-          alt={previewingReference.name}
-          className="max-w-full max-h-[80vh] object-contain select-none"
-        />
+        {isVideo && driveFileId ? (
+          <iframe
+            src={previewingReference.url}
+            title={previewingReference.name}
+            allow="autoplay; fullscreen"
+            allowFullScreen
+            className="w-[min(90vw,896px)] h-[min(80vh,720px)] border-0 bg-black"
+          />
+        ) : isVideo ? (
+          <video
+            src={previewingReference.url}
+            controls
+            autoPlay
+            playsInline
+            className="max-w-full max-h-[80vh] bg-black"
+          />
+        ) : (
+          <img
+            src={previewingReference.url}
+            alt={previewingReference.name}
+            className="max-w-full max-h-[80vh] object-contain select-none"
+          />
+        )}
       </div>
     </div>
   );

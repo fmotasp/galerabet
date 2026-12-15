@@ -9,6 +9,7 @@ import {
 import { fetchFileAsBytes, triggerBlobDownload } from '../../../../lib/zipUtils';
 import { promptDialog } from '../../../../lib/dialogs';
 import { getFileRelativeDir } from '../../../../lib/droppedFiles';
+import { captureVideoPoster, isVideoFile } from '../../../../lib/attachmentMedia';
 
 export const useTaskDriveFiles = ({
   editingTask,
@@ -91,6 +92,11 @@ export const useTaskDriveFiles = ({
           }
         }
 
+        // Vídeo: guarda um quadro como miniatura, já que o Drive demora a gerar a dele.
+        const videoPoster = !isPsd && isVideoFile({ name: file.name, mimeType: file.type })
+          ? await captureVideoPoster(file)
+          : null;
+
         const isImg = !isPsd && (file.type.startsWith('image/') || Boolean(file.name.match(/\.(png|jpg|jpeg|gif|webp|svg)$/i)));
         let localDataUrl = '';
 
@@ -112,7 +118,7 @@ export const useTaskDriveFiles = ({
             ? `https://drive.google.com/file/d/${driveFileId}/view`
             : '',
           driveFileId: driveFileId || undefined,
-          thumbnailUrl: driveFileId ? `https://lh3.googleusercontent.com/d/${driveFileId}` : '',
+          thumbnailUrl: videoPoster || (driveFileId ? `https://lh3.googleusercontent.com/d/${driveFileId}` : ''),
           bytes: file.size,
           mimeType: file.type,
           isUpload: true,
