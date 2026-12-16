@@ -7,6 +7,7 @@ import { isArchivedStatus } from '../../lib/taskArchive';
 import { listTaskBriefingFiles } from '../../lib/googleDrive';
 import { useTasks } from '../../context/TasksContext';
 import { buildTaskCopy, fetchTaskCopyContent } from '../../lib/taskCopy';
+import { isApprovalStatus } from '../../lib/taskDelivery';
 
 interface TaskKanbanCardProps {
   task: Task;
@@ -431,7 +432,7 @@ export const TaskDueChip: React.FC<{ task: Task }> = ({ task }) => {
     );
   }
   // Arquivada mostra só o prazo, sem selo de entregue/atrasada.
-  if (task.deliveredAt && isTaskCompleted(task) && !isArchivedStatus(task.status)) {
+  if (task.deliveredAt && (isTaskCompleted(task) || isApprovalStatus(task.status)) && !isArchivedStatus(task.status)) {
     const late = wasDeliveredLate(task);
     return (
       <span

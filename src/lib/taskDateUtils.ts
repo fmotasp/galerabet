@@ -1,4 +1,5 @@
 import { isArchivedStatus } from './taskArchive';
+import { isApprovalStatus } from './taskDelivery';
 
 
 const MONTH_MAP: Record<string, number> = {
@@ -294,7 +295,8 @@ export function isTaskOverdue(
  * Checks if a completed/delivered task was delivered after its due date (including D+2 grace period).
  */
 export function wasDeliveredLate(task: { dueDate?: string; status?: string; deliveredAt?: string }): boolean {
-  if (!task.deliveredAt || !isTaskCompleted(task)) return false;
+  // Entregue = foi para Em Aprovação (ou já seguiu para Postar/Concluído)
+  if (!task.deliveredAt || !(isTaskCompleted(task) || isApprovalStatus(task.status))) return false;
   // Arquivada não conta como entregue com atraso.
   if (isArchivedStatus(task.status)) return false;
   

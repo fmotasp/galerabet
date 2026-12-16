@@ -2,16 +2,25 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { supabase } from '../lib/supabase';
 import { realtimeHub } from '../lib/realtimeHub';
 import { logSystemAction } from '../lib/systemLog';
-import { isTaskOverdue, isTaskCompleted, getTaskOverdueDays } from '../lib/taskDateUtils';
+import { isTaskOverdue, isTaskCompleted, getTaskOverdueDays, parseTaskDueDate } from '../lib/taskDateUtils';
 import { encodeTaskDescriptionWithChecklist, decodeTaskDescriptionWithChecklist, sumTaskWeight } from '../lib/taskUtils';
 import { Task, TaskStatus, SpineStatusConfig, Employee } from '../types';
 import { INITIAL_TASKS } from '../data/mockData';
 import { useTasksStore } from '../store/useTasksStore';
 import { createNotifications } from '../lib/notificationsService';
 import { getRestoreStatus, getStatusLabel, isArchivedStatus, normalizeTaskStatus } from '../lib/taskArchive';
+import { isApprovalStatus, formatDeliveredAt, deliveredAtFromDb } from '../lib/taskDelivery';
+
+// A coluna delivered_at (data e hora da entrega) só é gravada se existir no banco.
+// Sem ela, gravar faria a atualização inteira falhar; então o sistema segue sem guardar a data.
+let hasDeliveredAtColumn = false;
+const deliveredAtToDb = (value?: string): string | null => {
+  const d = parseTaskDueDate(value);
+  return d ? d.toISOString() : null;
+};
 
 // Histórico vindo do banco: aceita texto JSON ou array e descarta registros automáticos genéricos
-const parseActivityLog = (raw: any): any[] => {
+export const parseActivityLog = (raw: any): any[] => {
   const list = typeof raw === 'string' ? JSON.parse(raw) : (raw || []);
   return (Array.isArray(list) ? list : []).filter((act: any) => {
     const userName = (act.user || '').trim().toLowerCase();
@@ -20,17 +29,12 @@ const parseActivityLog = (raw: any): any[] => {
   });
 };
 
-// Mudanças para colunas de entrega/aprovação (não vale para Arquivado, que só guarda a tarefa)
-const isDeliveryStatus = (status: string, label: string) => {
-  if (isArchivedStatus(status)) return false;
-  const s = status.toLowerCase();
-  const l = label.toLowerCase();
-  return s === 'done' || s === 'postar' || s.includes('concl') || s.includes('post') || l.includes('concl') || l.includes('post') || l.includes('entreg');
-};
+// Entrega = ida para Em Aprovação. Postar e Concluído não contam de novo (vale a primeira entrega).
+const isDeliveryStatus = (status: string, label: string) => isApprovalStatus(status, label);
 
 const describeStatusChange = (status: string, label: string) => {
   if (isArchivedStatus(status)) return { description: 'Demanda arquivada', details: `Movida para a coluna ${label}` };
-  if (isDeliveryStatus(status, label)) return { description: 'Demanda entregue para aprovação', details: `Concluída / Entregue no status "${label}"` };
+  if (isDeliveryStatus(status, label)) return { description: 'Demanda entregue para aprovação', details: `Movida para a coluna ${label}` };
   return { description: `Status alterado para "${label}"`, details: `Movida para a coluna ${label}` };
 };
 
@@ -156,6 +160,8 @@ export const TasksProvider: React.FC<{
       coverImageUrl: row.cover_image_url,
       coverAttachmentId: row.cover_attachment_id,
       lastMovedAt: Number(row.last_moved_at) || Date.now(),
+      // Só preenche quando a linha traz a coluna, para não apagar a data que já está na tela
+      ...('delivered_at' in row ? { deliveredAt: deliveredAtFromDb(row.delivered_at) } : {}),
       // O quadro busca as tarefas sem o histórico (economia de tráfego): undefined = "não carregado",
       // diferente de [] = "sem histórico". Quem for gravar o histórico busca o completo antes (ensureActivityLog).
       activityLog: 'activity_log' in row || 'activityLog' in row ? parseActivityLog(row.activity_log ?? row.activityLog) : undefined,
@@ -184,18 +190,29 @@ export const TasksProvider: React.FC<{
     try {
       // Retirado description, attachments, reference_images, comments, activity_log para economizar tráfego
       const TASK_SELECT_FIELDS = `id, title, category, status, due_date, points, is_flagged, project_id, project_name, sprint_id, assignee_id, assignee_name, assignee_initials, members, labels, cover_attachment_id, cover_image_url, last_moved_at, created_at, updated_at`;
+      let fields = `${TASK_SELECT_FIELDS}, delivered_at`;
       let { data, error } = await supabase
         .from('tasks')
-        .select(TASK_SELECT_FIELDS)
+        .select(fields)
         .order('last_moved_at', { ascending: false })
         .limit(1000);
+      hasDeliveredAtColumn = !error;
+      if (error && (error.code === '42703' || error.message?.includes('delivered_at'))) {
+        // Banco ainda sem a coluna delivered_at: carrega sem ela
+        fields = TASK_SELECT_FIELDS;
+        ({ data, error } = await supabase
+          .from('tasks')
+          .select(fields)
+          .order('last_moved_at', { ascending: false })
+          .limit(1000));
+      }
 
       console.log('[Supabase Tasks] Resposta com order:', { count: data?.length, error });
 
       // Fallback: se falhar com order, tenta sem order
       if (error || !data || data.length === 0) {
         console.log('[Supabase Tasks] Tentando fallback sem order...');
-        const fallbackRes = await supabase.from('tasks').select(TASK_SELECT_FIELDS).limit(1000);
+        const fallbackRes = await supabase.from('tasks').select(fields).limit(1000);
         console.log('[Supabase Tasks] Resposta fallback sem order:', { count: fallbackRes.data?.length, error: fallbackRes.error });
         if (fallbackRes.data && fallbackRes.data.length > 0) {
           data = fallbackRes.data;
@@ -643,6 +660,7 @@ export const TasksProvider: React.FC<{
       if (updates.sprintId !== undefined) payload.sprint_id = updates.sprintId;
       if (updates.driveFolderId !== undefined) payload.drive_folder_id = updates.driveFolderId;
       if (updates.driveFolderUrl !== undefined) payload.drive_folder_url = updates.driveFolderUrl;
+      if (updates.deliveredAt !== undefined && hasDeliveredAtColumn) payload.delivered_at = deliveredAtToDb(updates.deliveredAt);
       if (updates.activityLog !== undefined) {
         payload.activity_log = updates.activityLog;
       } else if (pendingStatusActivity) {
@@ -655,7 +673,7 @@ export const TasksProvider: React.FC<{
       const { error: sbErr } = await supabase.from('tasks').update(payload).eq('id', id);
       if (sbErr) {
         console.warn('[Supabase] Tentando atualizar sem campos adicionais devido a:', sbErr.message);
-        const { activity_log, checklists, ...fallbackPayload } = payload;
+        const { activity_log, checklists, delivered_at, ...fallbackPayload } = payload;
         const { error: retryErr } = await supabase.from('tasks').update(fallbackPayload).eq('id', id);
         if (retryErr) {
           console.error('[Supabase] Fallback update failed:', retryErr.message);
@@ -737,11 +755,9 @@ export const TasksProvider: React.FC<{
     const isParked = isArchivedStatus(newStatus);
     const isApprovalOrDone = isDeliveryStatus(newStatus, statusLabel);
 
-    const nextDeliveredAt = isParked
-      ? targetTask.deliveredAt
-      : isApprovalOrDone
-      ? (targetTask.deliveredAt || new Date().toLocaleDateString('pt-BR'))
-      : (newStatus === 'in_review' || newStatus.toLowerCase().includes('revis') ? undefined : targetTask.deliveredAt);
+    // Cada ida para Em Aprovação marca a entrega com a data e hora atuais (voltou de Ajustes = nova entrega).
+    // Postar, Concluído e as outras colunas não mudam nem apagam essa data.
+    const nextDeliveredAt = !isParked && isApprovalOrDone ? formatDeliveredAt(new Date()) : targetTask.deliveredAt;
 
     let nextAssigneeId = targetTask.assigneeId;
     let nextAssigneeName = targetTask.assigneeName;
@@ -800,6 +816,9 @@ export const TasksProvider: React.FC<{
         last_moved_at: now,
         activity_log: nextActivityLog,
       };
+      if (hasDeliveredAtColumn && nextDeliveredAt !== targetTask.deliveredAt) {
+        updatePayload.delivered_at = deliveredAtToDb(nextDeliveredAt);
+      }
 
       if ((newStatus === 'in_review' || newStatus.toLowerCase().includes('revis')) && nextAssigneeId !== targetTask.assigneeId) {
         updatePayload.assignee_id = nextAssigneeId;

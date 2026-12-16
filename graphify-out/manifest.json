@@ -1098,9 +1098,9 @@
     "semantic_hash": ""
   },
   "src/components/modals/task/components/TaskStatusAndDates.tsx": {
-    "mtime": 1797340550.358553,
-    "seen": 1797340597.008624,
-    "ast_hash": "11c74f94647f581c68295d5f6c806acc",
+    "mtime": 1797441126.658642,
+    "seen": 1797441236.239369,
+    "ast_hash": "dad61b01786b7f4d80bcfe85ab6c4b00",
     "semantic_hash": ""
   },
   "src/components/modals/task/hooks/useTaskDriveFiles.ts": {
@@ -1140,9 +1140,9 @@
     "semantic_hash": ""
   },
   "src/components/reports/ReportsView.tsx": {
-    "mtime": 1797355040.859583,
-    "seen": 1797355239.173176,
-    "ast_hash": "4ae650e22aa5632dafe2eb96ca3a78ac",
+    "mtime": 1797440406.6563861,
+    "seen": 1797440579.4053628,
+    "ast_hash": "e7e86c75e228e957af815d6af575a539",
     "semantic_hash": ""
   },
   "src/components/settings/SettingsView.tsx": {
@@ -1158,9 +1158,9 @@
     "semantic_hash": ""
   },
   "src/components/tasks/TaskKanbanCard.tsx": {
-    "mtime": 1797355350.0614564,
-    "seen": 1797355375.4618082,
-    "ast_hash": "f113507e153230673b637023dab14980",
+    "mtime": 1797440384.554382,
+    "seen": 1797440579.405489,
+    "ast_hash": "ed8efc6a4e416ba50fd7d4753d5ebe34",
     "semantic_hash": ""
   },
   "src/components/tasks/TaskMembersStack.tsx": {
@@ -1296,9 +1296,9 @@
     "semantic_hash": ""
   },
   "src/context/TasksContext.tsx": {
-    "mtime": 1797275549.7942631,
-    "seen": 1797275567.5959601,
-    "ast_hash": "b37ab0dab2a752e1c69a3e49f9a32e0f",
+    "mtime": 1797441154.9769,
+    "seen": 1797441236.240638,
+    "ast_hash": "0de8c4247d5dfc55af70849a439a61bf",
     "semantic_hash": ""
   },
   "src/data/mockData.ts": {
@@ -1446,9 +1446,9 @@
     "semantic_hash": ""
   },
   "src/lib/taskDateUtils.ts": {
-    "mtime": 1797355345.15043,
-    "seen": 1797355375.463694,
-    "ast_hash": "02e91adcec26c464a03fb5fbdd5a8e3f",
+    "mtime": 1797440384.553896,
+    "seen": 1797440579.407857,
+    "ast_hash": "f02017078dffaa8638703f6573585b5b",
     "semantic_hash": ""
   },
   "src/lib/taskUtils.test.ts": {
@@ -1980,9 +1980,9 @@
     "semantic_hash": ""
   },
   "src/components/reports/reportMetrics.ts": {
-    "mtime": 1797355342.387549,
-    "seen": 1797355375.4617379,
-    "ast_hash": "0c09e7590d03cc79e5b82acb7180e53b",
+    "mtime": 1797440406.6293042,
+    "seen": 1797440579.405406,
+    "ast_hash": "4b7a91d7a3f0d2f4c56fdd5262040ec6",
     "semantic_hash": ""
   },
   "src/lib/linkify.test.ts": {
@@ -2121,6 +2121,24 @@
     "mtime": 1797362001.3993416,
     "seen": 1797362114.330695,
     "ast_hash": "07ad143fc8424d5200ff2571e02ba786",
+    "semantic_hash": ""
+  },
+  "src/components/reports/useTasksWithHistory.ts": {
+    "mtime": 1797440418.733681,
+    "seen": 1797440579.405407,
+    "ast_hash": "1be944fc7f179239c09930da5778ff80",
+    "semantic_hash": ""
+  },
+  "src/lib/taskDelivery.test.ts": {
+    "mtime": 1797441185.884024,
+    "seen": 1797441236.241865,
+    "ast_hash": "042aeb7008c06c09b94776bc53bd9ab7",
+    "semantic_hash": ""
+  },
+  "src/lib/taskDelivery.ts": {
+    "mtime": 1797441106.1114886,
+    "seen": 1797441236.241865,
+    "ast_hash": "52f217cefd0726829e256986f5bf595b",
     "semantic_hash": ""
   },
   "package-lock.json": {

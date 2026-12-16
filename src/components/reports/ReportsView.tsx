@@ -30,6 +30,7 @@ import {
   type ReportPeriod,
 } from './reportMetrics';
 import { clientsForFilter } from '../../lib/clientStatus';
+import { useTasksWithHistory } from './useTasksWithHistory';
 
 type DrillKey = 'delivered' | 'late' | 'adjustments';
 
@@ -80,7 +81,9 @@ const countLabel = (list: Task[]): string => {
 const OVERDUE_PREVIEW = 5;
 
 export const ReportsView: React.FC = () => {
-  const { tasks } = useTasks();
+  const { tasks: boardTasks } = useTasks();
+  // Com o histórico: a entrega é a primeira ida para Em Aprovação
+  const { tasks } = useTasksWithHistory(boardTasks);
   const { projects } = useProjects();
   const { employees } = useEmployees();
   const { spineStatuses, setEditingTask, setActiveTab } = useApp();

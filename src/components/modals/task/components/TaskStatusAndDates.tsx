@@ -4,6 +4,7 @@ import { TaskModalFormData } from '../types';
 import { ChevronDown, Check, CalendarDays, Flag, AlertCircle } from 'lucide-react';
 import { useDropdownA11y } from '../../../../hooks/useDropdownA11y';
 import { getStatusLabel } from '../../../../lib/taskArchive';
+import { formatDeliveredAt, isApprovalStatus } from '../../../../lib/taskDelivery';
 
 export const TaskStatusAndDates: React.FC<{
   formData: TaskModalFormData;
@@ -49,24 +50,13 @@ export const TaskStatusAndDates: React.FC<{
   const selectStatus = (st: SpineStatusConfig) => {
     onStatusChange?.();
     const newStatus = st.id as TaskStatus;
-    const isReview =
-      newStatus === 'in_review' ||
-      newStatus.toLowerCase().includes('revis') ||
-      st.label.toLowerCase().includes('revis');
-
-    const isDone =
-      newStatus === 'done' ||
-      newStatus === 'postar' ||
-      newStatus.toLowerCase().includes('concl') ||
-      newStatus.toLowerCase().includes('post') ||
-      st.label.toLowerCase().includes('concl') ||
-      st.label.toLowerCase().includes('post') ||
-      st.label.toLowerCase().includes('entreg');
+    // Ida para Em Aprovação marca a entrega com a data e hora atuais; as outras colunas não mexem na data
+    const isApproval = isApprovalStatus(newStatus, st.label);
 
     setFormData((prev) => ({
       ...prev,
       status: newStatus,
-      deliveredAt: isReview ? '' : (isDone && !prev.deliveredAt ? new Date().toLocaleDateString('pt-BR') : prev.deliveredAt),
+      deliveredAt: isApproval && newStatus !== prev.status ? formatDeliveredAt(new Date()) : prev.deliveredAt,
     }));
     setIsStatusOpen(false);
   };

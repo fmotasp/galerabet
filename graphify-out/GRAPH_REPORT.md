@@ -1,45 +1,45 @@
 # Graph Report - galerabet-main  (2026-12-16)
 
 ## Corpus Check
-- 359 files · ~300,775 words
+- 363 files · ~302,462 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 2, .cmd 1, .example 1)
 
 ## Summary
-- 2491 nodes · 6023 edges · 173 communities (110 shown, 63 thin omitted)
+- 2507 nodes · 6093 edges · 175 communities (110 shown, 65 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 90 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `cc7d2989`
+- Built from commit: `1a8529f8`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - live-browser.js
-- mountSvelteComponentVariant
+- applyEditing
 - modern-screenshot.umd.js
 - el
 - AppContext.tsx
 - TaskModal.tsx
 - initPageChat
 - TaskRichTextEditor.tsx
-- isTaskCompleted
-- MaterialsView.tsx
-- initGlobalBar
-- Galera.bet — Design System
 - useTasksFilter.ts
+- MaterialsView.tsx
+- googleDrive.ts
+- Galera.bet — Design System
+- TasksView.tsx
 - renderDesignVisual
 - handleManualEditActivity
 - ReportsView.tsx
-- TaskKanbanCard.tsx
+- TasksTableView.tsx
 - actOnAgentTarget
 - setLiveState
 - ref_fs
-- showToast
+- mountSvelteComponentVariant
 - SKILL.md
 - live.md
-- DashboardView.tsx
+- Header.tsx
 - Responsive Design
 - App.tsx
 - @supabase/supabase-js
@@ -68,7 +68,7 @@
 - critique.md
 - Simplify the Design
 - Hardening Dimensions
-- applyEditing
+- AuthContext.tsx
 - connectSSE
 - clarify.md
 - Nielsen's 10 Heuristics
@@ -97,32 +97,32 @@
 - Impeccable Finish Reviewer
 - Impeccable Manual Edit Applier
 - live-browser-ignores.js
-- Extract Flow
-- react
+- TaskDriveAttachmentsTab.tsx
+- scratch_trigger.cjs
 - Diagnostic Scan
 - Visualize: Direction Comps & Asset Production
 - RioSãoPaulo — Gestão de Demandas
 - test_fetch.cjs
 - update-funnel.mjs
 - Adaptation Strategies
-- RegistrationsView.tsx
+- useApp
 - Region map
 - Design System — RioSãoPaulo
-- bolder.md
-- Avatar
-- Header.tsx
-- lucide-react
+- useTaskDriveFiles.ts
+- Badge.tsx
+- LoginView.tsx
+- test-drive.js
 - Heuristics Scoring Guide
-- Impeccable Documenter
+- Modal.tsx
 - dependencies
-- onAnnotDown
+- colorize.md
 - scripts
 - query_triggers.js
 - fix-clientes.mjs
 - fix-dashboard-balance.mjs
 - rewrite-modal.mjs
 - rewrite-timeline.mjs
-- generate.md
+- /impeccable hooks
 - strip-tabs.mjs
 - RealtimeHubService
 - patch2.cjs
@@ -147,7 +147,7 @@
 - center-funnel-text.mjs
 - fix-card-spacing.mjs
 - check_db.cjs
-- SuggestionsView.tsx
+- droppedFiles.ts
 - fix-date-theme.mjs
 - fix-dates.mjs
 - test-upload.js
@@ -165,11 +165,13 @@
 - fix-timeline-full3.mjs
 - fix-timeline-props.mjs
 - fix-toolbar.mjs
-- googleDrive.ts
+- NotificationsContext.tsx
 - strip-borders.mjs
 - update-dashboard-layout.mjs
+- main.tsx
+- Operate
 - test-decode.js
-- Read
+- Persuade and Experience
 - fix-checklists.mjs
 - fix-comments.mjs
 - fix-employee-modal.mjs
@@ -179,12 +181,12 @@
 - update-workload-grid.mjs
 
 ## God Nodes (most connected - your core abstractions)
-1. `react` - 86 edges
+1. `react` - 87 edges
 2. `useApp()` - 62 edges
 3. `lucide-react` - 54 edges
-4. `Task` - 45 edges
-5. `connectSSE()` - 34 edges
-6. `ReportsView()` - 33 edges
+4. `Task` - 47 edges
+5. `ReportsView()` - 34 edges
+6. `connectSSE()` - 34 edges
 7. `setLiveState()` - 33 edges
 8. `resumeSession()` - 33 edges
 9. `isTaskCompleted()` - 33 edges
@@ -197,123 +199,123 @@
   DESIGN.md → src/lib/dialogs.ts
 - `Componentes base` --references--> `useGlobalShortcuts()`  [INFERRED]
   DESIGN.md → src/hooks/useGlobalShortcuts.ts
-- `Componentes base` --references--> `alertDialog()`  [INFERRED]
-  DESIGN.md → src/lib/dialogs.ts
-- `Componentes base` --references--> `confirmDialog()`  [INFERRED]
-  DESIGN.md → src/lib/dialogs.ts
+- `Componentes base` --references--> `useDropdownA11y()`  [INFERRED]
+  DESIGN.md → src/hooks/useDropdownA11y.ts
+- `Componentes base` --references--> `useFocusTrap()`  [INFERRED]
+  DESIGN.md → src/hooks/useFocusTrap.ts
 
 ## Import Cycles
 - 2-file cycle: `src/context/AuthContext.tsx -> src/lib/taskUtils.ts -> src/context/AuthContext.tsx`
 
-## Communities (173 total, 63 thin omitted)
+## Communities (175 total, 65 thin omitted)
 
 ### Community 0 - "live-browser.js"
 Cohesion: 0.03
-Nodes (116): applyGlobalBarLabelState(), applyLiveBarPreference(), applyOriginalAttrsToSvelteAnchor(), applyParamValue(), applyPlaceholderSizingStyles(), averageRgb01(), bindEditBadgeProxy(), bufferToBase64() (+108 more)
+Nodes (126): acceptedDomAlreadyClean(), applyGlobalBarLabelState(), applyPlaceholderSizingStyles(), averageRgb01(), beginEditPin(), bindEditBadgeProxy(), bufferToBase64(), buildAnnotationsForCapture() (+118 more)
 
-### Community 1 - "mountSvelteComponentVariant"
-Cohesion: 0.21
-Nodes (15): acceptedDomAlreadyClean(), clearHandledWrapperReloadStamp(), commitAcceptedSvelteComponentToDom(), deferredRecoverySuperseded(), ensureAcceptedDomClean(), findAcceptedRuntimeWrappers(), getMountedSvelteComponentAnchor(), handledWrapperReloadKey() (+7 more)
+### Community 1 - "applyEditing"
+Cohesion: 0.07
+Nodes (42): addManualContextText(), applyEditing(), buildLocatorForLeaf(), canRestoreManualEditElement(), collectEditableTextRows(), visit(), collectManualContextPieces(), walk() (+34 more)
 
 ### Community 2 - "modern-screenshot.umd.js"
 Cohesion: 0.09
 Nodes (53): ae(), be(), bt(), Ce(), Ct(), de(), dt(), _e() (+45 more)
 
 ### Community 3 - "el"
-Cohesion: 0.07
-Nodes (56): actionLabel(), applyConfigureBarChrome(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl(), buildConfigureRow() (+48 more)
+Cohesion: 0.05
+Nodes (82): actionLabel(), agentHasWorkInFlight(), agentStatusText(), applyConfigureBarChrome(), barPaletteForTheme(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover() (+74 more)
 
 ### Community 4 - "AppContext.tsx"
-Cohesion: 0.16
-Nodes (26): DashboardHeader, DashboardView(), AppContext, AppFacadeProvider(), STORAGE_KEYS, SubProvidersContainer(), TasksProviderProxy(), useAuth() (+18 more)
+Cohesion: 0.08
+Nodes (48): CreativeRankingWidget(), DashboardHeader, DashboardHeaderProps, FILTER_OPTIONS, DashboardSprintOverview, DashboardSprintOverviewProps, DashboardStatCards, DashboardStatCardsProps (+40 more)
 
 ### Community 5 - "TaskModal.tsx"
-Cohesion: 0.16
-Nodes (19): CompactTimeline(), formatAbsoluteDate(), formatRelativeDate(), FullTimeline(), TaskActivityTimelineTab(), TYPE_CONFIG, UserAvatar(), TaskChecklistSection() (+11 more)
+Cohesion: 0.09
+Nodes (32): lucide-react, react, CommandPaletteModal(), CompactTimeline(), formatAbsoluteDate(), formatRelativeDate(), FullTimeline(), TaskActivityTimelineTab() (+24 more)
 
 ### Community 6 - "initPageChat"
-Cohesion: 0.09
-Nodes (48): armPageChatForTyping(), attachSteerFocusDebug(), attachSteerFocusGuard(), clearSteerAwaitTimer(), clearSteerFocusRecoverTimer(), collapsePageChat(), configureVoiceContext(), expandPageChat() (+40 more)
+Cohesion: 0.08
+Nodes (52): armPageChatForTyping(), attachSteerFocusDebug(), attachSteerFocusGuard(), clearSteerAwaitTimer(), clearSteerFocusRecoverTimer(), collapsePageChat(), configureVoiceContext(), expandPageChat() (+44 more)
 
 ### Community 7 - "TaskRichTextEditor.tsx"
 Cohesion: 0.13
 Nodes (27): formatCommentTime(), TaskCommentsSection(), TaskDescriptionSection(), escapeHtml(), htmlToMarkdown(), markdownToHtml(), TaskRichTextEditor(), autolinkHtml() (+19 more)
 
-### Community 8 - "isTaskCompleted"
-Cohesion: 0.18
-Nodes (23): vitest, DashboardActiveTasks, DashboardActiveTasksProps, getStatusTone(), StatusPill(), StatusTone, TONES, computeDashboardMetrics() (+15 more)
+### Community 8 - "useTasksFilter.ts"
+Cohesion: 0.12
+Nodes (35): vitest, CreativeRankingWidgetProps, computeDashboardMetrics(), computeWorkloadMembers(), filterDashboardTasks(), getActiveWorkloadCount(), getIndicatorColor(), isTaskAlerted() (+27 more)
 
 ### Community 9 - "MaterialsView.tsx"
-Cohesion: 0.16
+Cohesion: 0.17
 Nodes (26): Brand, BrandCover(), BrandLogo(), BrandPage(), buildBrand(), copyText(), cx(), hostOf() (+18 more)
 
-### Community 10 - "initGlobalBar"
-Cohesion: 0.11
-Nodes (29): agentHasWorkInFlight(), agentStatusText(), barPaletteForTheme(), brandMarkSvg(), buildParamsPanel(), buildSteerQueueHint(), designPanelCss(), detectPageTheme() (+21 more)
+### Community 10 - "googleDrive.ts"
+Cohesion: 0.23
+Nodes (20): createDriveFolder(), driveFetch(), extractDriveFileOrFolderId(), extractDriveFolderId(), fetchDriveItemsFromLink(), findDriveFolderByName(), getDriveFileDetails(), getOrCreateTaskSubfolder() (+12 more)
 
 ### Community 11 - "Galera.bet — Design System"
 Cohesion: 0.04
 Nodes (45): 1. Importar as fontes, 2. Copiar as CSS Variables, 3. Aplicar o reset base, 4. Usar os componentes, Animações, Backgrounds (do mais escuro ao mais claro), Border Radius, Botões (+37 more)
 
-### Community 12 - "useTasksFilter.ts"
+### Community 12 - "TasksView.tsx"
 Cohesion: 0.12
-Nodes (22): ClientMark(), menuItemClass(), RegisteredClient, TasksFilterToolbar, TasksFilterToolbarProps, TasksKanbanView, getLabelColorHex(), TasksView() (+14 more)
+Nodes (18): ClientMark(), menuItemClass(), RegisteredClient, TasksFilterToolbar, TasksHeader, TasksHeaderProps, VIEW_OPTIONS, TasksKanbanView (+10 more)
 
 ### Community 13 - "renderDesignVisual"
-Cohesion: 0.08
-Nodes (39): buildCollapsible(), buildColorModels(), buildDesignHeader(), buildListHtml(), buildRadiiModels(), buildTypographyModels(), cssSafe(), designEmptyMessage() (+31 more)
+Cohesion: 0.07
+Nodes (40): buildCollapsible(), buildColorModels(), buildDesignHeader(), buildListHtml(), buildRadiiModels(), buildTypographyModels(), copyToClipboard(), cssSafe() (+32 more)
 
 ### Community 14 - "handleManualEditActivity"
-Cohesion: 0.18
-Nodes (25): clearStoredManualApplyState(), fetchPendingCount(), handleManualEditActivity(), hidePendingApplyDock(), manualApplyLoadingText(), manualApplyStateKey(), manualEditEventForCurrentPage(), numberOrNull() (+17 more)
+Cohesion: 0.12
+Nodes (36): abandonForeignSession(), abandonSupersededGo(), clearStoredManualApplyState(), discardOrphanedSession(), fetchPendingCount(), handleDiscard(), handleManualEditActivity(), hidePendingApplyDock() (+28 more)
 
 ### Community 15 - "ReportsView.tsx"
-Cohesion: 0.06
-Nodes (79): addDays(), buildPaceSeries(), ClientRow, computeClientBreakdown(), computeMemberBreakdown(), computeMetrics(), computeStageDistribution(), computeTimeInStages() (+71 more)
+Cohesion: 0.05
+Nodes (82): addDays(), buildPaceSeries(), ClientRow, computeClientBreakdown(), computeMemberBreakdown(), computeMetrics(), computeStageDistribution(), computeTimeInStages() (+74 more)
 
-### Community 16 - "TaskKanbanCard.tsx"
-Cohesion: 0.33
-Nodes (10): getTaskClientAndTags(), getTaskPriorityBadge(), MONTHS_PT, NAMED_DOT_COLORS, resolveDotColor(), TaskKanbanCard, TaskMembersStack(), TasksTableView (+2 more)
+### Community 16 - "TasksTableView.tsx"
+Cohesion: 0.12
+Nodes (23): DashboardActiveTasks, DashboardActiveTasksProps, getStatusTone(), StatusPill(), StatusTone, TONES, ProjectDetailModal(), formatTaskDueDate() (+15 more)
 
 ### Community 17 - "actOnAgentTarget"
-Cohesion: 0.29
-Nodes (17): actOnAgentTarget(), agentTargetBusyReason(), agentTargetOverlayGone(), agentTargetTaken(), claimAgentTarget(), claimAndActOnAgentTarget(), declineAgentTargetBusy(), declineAgentTargetUnresolvable() (+9 more)
+Cohesion: 0.22
+Nodes (20): actOnAgentTarget(), agentTargetBusyReason(), agentTargetOverlayGone(), agentTargetTaken(), claimAgentTarget(), claimAndActOnAgentTarget(), declineAgentTargetBusy(), declineAgentTargetUnresolvable() (+12 more)
 
 ### Community 18 - "setLiveState"
-Cohesion: 0.10
-Nodes (61): abortSvelteComponentInjection(), beginNewLiveConfiguration(), buildInsertPlaceholderSnapshotFromDom(), cancelEditing(), cancelEditingToPicking(), cancelInsertConfigure(), cleanup(), cleanupAcceptedSession() (+53 more)
+Cohesion: 0.07
+Nodes (81): abortSvelteComponentInjection(), applyLiveBarPreference(), beginNewLiveConfiguration(), buildInsertPlaceholderSnapshotFromDom(), buildPickedAnchorSnapshot(), cancelEditing(), cancelEditingToPicking(), cancelInsertConfigure() (+73 more)
 
 ### Community 19 - "ref_fs"
 Cohesion: 0.06
 Nodes (13): content, content, content, content, content, content, content, content (+5 more)
 
-### Community 21 - "showToast"
-Cohesion: 0.10
-Nodes (30): abandonForeignSession(), abandonSupersededGo(), clearMountErrorCard(), componentModuleCandidates(), copyToClipboard(), describeMountFailure(), detectDevServerBase(), discardOrphanedSession() (+22 more)
+### Community 21 - "mountSvelteComponentVariant"
+Cohesion: 0.24
+Nodes (13): applyOriginalAttrsToSvelteAnchor(), commitAcceptedSvelteComponentToDom(), componentModuleCandidates(), describeMountFailure(), detectDevServerBase(), getMountedSvelteComponentAnchor(), importFirstReachable(), isSvelteInsertManifest() (+5 more)
 
 ### Community 22 - "SKILL.md"
-Cohesion: 0.09
-Nodes (20): Recommended Actions, Craft (deprecated alias), Apply, Live-mode signature params, Set the spatial thesis, Two isolated assessments, Verify, Visitor mode (+12 more)
+Cohesion: 0.08
+Nodes (21): Recommended Actions, Craft (deprecated alias), Impeccable Documenter, Input Contract, Output Contract, Workflow, Apply, Live-mode signature params (+13 more)
 
 ### Community 23 - "live.md"
-Cohesion: 0.08
-Nodes (22): Apply at system scale, Audit before choosing, Choose a strategy, Contrast and perception, Live-mode signature params, Verify, Visitor mode, Cleanup (+14 more)
+Cohesion: 0.07
+Nodes (26): Step 1: Parse the request, Step 2: Reuse the page, then start, Step 3: Generate, Step 4: Accept and close, Cleanup, Exit, First-time setup, Handle `accept` (+18 more)
 
-### Community 24 - "DashboardView.tsx"
-Cohesion: 0.15
-Nodes (22): CreativeRankingWidget(), DashboardSprintOverview, DashboardSprintOverviewProps, DashboardStatCards, DashboardStatCardsProps, SPARK_BARS, SparkBars(), DashboardMetrics (+14 more)
+### Community 24 - "Header.tsx"
+Cohesion: 0.22
+Nodes (14): AvatarCropDialog(), MAX_AVATAR_INPUT_BYTES, Offset, Props, validateAvatarFile(), Header(), NotificationActorAvatar(), EmployeeModal() (+6 more)
 
 ### Community 25 - "Responsive Design"
 Cohesion: 0.08
 Nodes (25): Assess Adaptation Challenge, Breakpoints: Content-Driven, Content Adaptation, Desktop Adaptation (Mobile → Desktop), Detect Input Method, Not Just Screen Size, Email Adaptation (Web → Email), Implement Adaptations, Layout Adaptation Patterns (+17 more)
 
 ### Community 26 - "App.tsx"
-Cohesion: 0.10
-Nodes (33): AccessesView, App(), BulkTasksModal, CommandPaletteModal, DashboardView, EmployeeDetailModal, EmployeeModal, EmployeesView (+25 more)
+Cohesion: 0.12
+Nodes (31): AccessesView, App(), BulkTasksModal, CommandPaletteModal, DashboardView, EmployeeDetailModal, EmployeeModal, EmployeesView (+23 more)
 
 ### Community 27 - "@supabase/supabase-js"
-Cohesion: 0.07
-Nodes (13): @supabase/supabase-js, supabase, supabase, { createClient }, supabase, { createClient }, supabase, supabase (+5 more)
+Cohesion: 0.10
+Nodes (9): @supabase/supabase-js, supabase, supabase, { createClient }, supabase, supabase, { createClient }, supabase (+1 more)
 
 ### Community 28 - "onboard.md"
 Cohesion: 0.09
@@ -336,20 +338,20 @@ Cohesion: 0.10
 Nodes (20): Animate complex properties, Assess What "Extraordinary" Means Here, For data-heavy interfaces, For functional UI, For performance-critical UI, For visual/marketing surfaces, Implement with Discipline, Interact with the device (+12 more)
 
 ### Community 33 - "TasksContext.tsx"
-Cohesion: 0.19
-Nodes (18): describeStatusChange(), isDeliveryStatus(), parseActivityLog(), TasksContext, TasksProvider(), logSystemAction(), ARCHIVED_STATUS, ARCHIVED_STATUS_CONFIG (+10 more)
+Cohesion: 0.11
+Nodes (35): MONTHS_PT, NAMED_DOT_COLORS, resolveDotColor(), TaskDueChip(), deliveredAtToDb(), describeStatusChange(), isDeliveryStatus(), parseActivityLog() (+27 more)
 
 ### Community 34 - "AccessesView.tsx"
-Cohesion: 0.17
-Nodes (24): AccessDetail(), AccessesView(), AccessIcon(), AccessKind, CopyButton(), cx(), domainOf(), driveFileIcon() (+16 more)
+Cohesion: 0.18
+Nodes (22): AccessDetail(), AccessesView(), AccessIcon(), AccessKind, CopyButton(), cx(), domainOf(), driveFileIcon() (+14 more)
 
 ### Community 35 - "createLiveBrowserSessionState"
 Cohesion: 0.22
 Nodes (15): createLiveBrowserSessionState(), clearHandled(), clearScrollY(), clearSession(), isHandled(), loadSession(), markHandled(), nextCheckpointRevision() (+7 more)
 
 ### Community 36 - "BulkTasksModal.tsx"
-Cohesion: 0.19
-Nodes (15): BulkTasksModal(), norm(), SourceTab, Step, STEPS, toDueDate(), buildDescription(), extractTextFromDocx() (+7 more)
+Cohesion: 0.20
+Nodes (14): BulkTasksModal(), norm(), SourceTab, Step, STEPS, toDueDate(), buildDescription(), extractTextFromDocx() (+6 more)
 
 ### Community 37 - "package.json"
 Cohesion: 0.14
@@ -381,7 +383,7 @@ Nodes (14): 1. Accessibility (A11y), 2. Performance, 3. Theming, 4. Responsive D
 
 ### Community 44 - "useApp"
 Cohesion: 0.16
-Nodes (18): AccessCard(), AccessCardProps, CommandPaletteModal(), EmployeesView(), LogsView(), AccessModal(), AccessModalProps, Required() (+10 more)
+Nodes (14): AccessCardProps, AccessModal(), AccessModalProps, Required(), COLOR_PALETTES, SettingsView(), useAccesses(), compressImageFile() (+6 more)
 
 ### Community 45 - "New visual work"
 Cohesion: 0.14
@@ -415,13 +417,13 @@ Nodes (11): Assess Current State, Code Simplification, Content Simplification, D
 Cohesion: 0.17
 Nodes (11): Accessibility Resilience, Assess Hardening Needs, Edge Cases & Boundary Conditions, Error Handling, Hardening Dimensions, Input Validation & Sanitization, Internationalization (i18n), Performance Resilience (+3 more)
 
-### Community 53 - "applyEditing"
-Cohesion: 0.07
-Nodes (41): addManualContextText(), applyEditing(), buildLocatorForLeaf(), canRestoreManualEditElement(), collectEditableTextRows(), visit(), collectManualContextPieces(), walk() (+33 more)
+### Community 53 - "AuthContext.tsx"
+Cohesion: 0.33
+Nodes (10): AuthContext, AuthContextType, AuthProvider(), getTodayDateStr(), STORAGE_KEYS, deleteLoginArtFromIndexedDB(), loadLoginArtFromIndexedDB(), openDB() (+2 more)
 
 ### Community 54 - "connectSSE"
 Cohesion: 0.06
-Nodes (75): applyParamDefaults(), applyPlaceholderDimensions(), applySavedSessionMeta(), clampVariantIndex(), clearHandled(), closedClipPath(), commitAcceptedVariantToDom(), completeParameterGenerationIfReady() (+67 more)
+Nodes (76): applyParamDefaults(), applyParamValue(), applyPlaceholderDimensions(), applySavedSessionMeta(), checkpointPayload(), clampVariantIndex(), clearHandled(), closedClipPath() (+68 more)
 
 ### Community 55 - "clarify.md"
 Cohesion: 0.18
@@ -480,20 +482,20 @@ Cohesion: 0.25
 Nodes (8): Android platform, Color & theming, Components & motion, Layout & structure, The Android slop test, Touch targets, Typography, Verifying the build
 
 ### Community 71 - "roles.ts"
-Cohesion: 0.12
-Nodes (28): ALL_NAV_ITEMS, getNavItems(), NavItem, Sidebar(), AuthContext, AuthContextType, AuthProvider(), getTodayDateStr() (+20 more)
+Cohesion: 0.15
+Nodes (18): ALL_NAV_ITEMS, getNavItems(), NavItem, Sidebar(), usePermissions(), ACTION_LETTER, ALL, cargoCan() (+10 more)
 
 ### Community 72 - "Persona-Based Design Testing"
 Cohesion: 0.25
 Nodes (8): 1. Impatient Power User: "Alex", 2. Confused First-Timer: "Jordan", 3. Accessibility-Dependent User: "Sam", 4. Deliberate Stress Tester: "Riley", 5. Distracted Mobile User: "Casey", Persona-Based Design Testing, Project-Specific Personas, Selecting Personas
 
 ### Community 73 - "SKILL.md"
-Cohesion: 0.10
-Nodes (16): Craft floor, Refuse, Verify, Constraints, Failure modes, Flow, /impeccable hooks, Routing (+8 more)
+Cohesion: 0.07
+Nodes (22): Before you finish, Scope is sovereign, The amplification, The skeleton test, Why it reads flat, Craft floor, Refuse, Verify (+14 more)
 
 ### Community 75 - "useTaskModalForm.ts"
-Cohesion: 0.25
-Nodes (15): useTaskModalForm(), createNotifications(), clearTaskDraft(), draftKey(), forgetOpenTask(), getRememberedOpenTask(), hasDraftChanges(), loadTaskDraft() (+7 more)
+Cohesion: 0.23
+Nodes (14): useTaskModalForm(), clearTaskDraft(), draftKey(), forgetOpenTask(), getRememberedOpenTask(), hasDraftChanges(), loadTaskDraft(), NEW_TASK_DRAFT_ID (+6 more)
 
 ### Community 77 - "Generate Report"
 Cohesion: 0.29
@@ -515,13 +517,9 @@ Nodes (6): Checks, Entry Atomicity, Impeccable Manual Edit Applier, Input Contra
 Cohesion: 0.52
 Nodes (6): globToRegex(), matchesScope(), normalizeIgnoreRule(), normalizeIgnoreValue(), pageCandidates(), resolveDetectIgnores()
 
-### Community 82 - "Extract Flow"
-Cohesion: 0.25
-Nodes (7): Extract Flow, Step 1: Discover the Design System, Step 2: Identify Patterns, Step 3: Plan Extraction, Step 4: Extract & Enrich, Step 5: Migrate, Step 6: Document
-
-### Community 83 - "react"
-Cohesion: 0.10
-Nodes (20): Componentes base, react, DialogHost(), NewTaskChooserModal(), OPTIONS, Input, InputProps, Modal() (+12 more)
+### Community 82 - "TaskDriveAttachmentsTab.tsx"
+Cohesion: 0.28
+Nodes (13): formatBytes(), getExtension(), TaskDriveAttachmentsTab(), VideoThumb(), TaskLightboxModal(), driveEmbedUrl(), driveMediaUrl(), driveThumbnailUrl() (+5 more)
 
 ### Community 84 - "Diagnostic Scan"
 Cohesion: 0.33
@@ -547,9 +545,9 @@ Nodes (5): after, before, content, endIdx, startIdx
 Cohesion: 0.25
 Nodes (7): Adaptation Strategies, Assess Adaptation Challenge, Implement & Verify, Orientation & foldables, Phone → Tablet (iPad / large screens), Platform → platform (iOS ↔ Android), Web → native (porting a website or web app)
 
-### Community 91 - "RegistrationsView.tsx"
-Cohesion: 0.22
-Nodes (12): LinkField(), ProjectModal(), EmployeeCard(), RegistrationsView(), RowMenu(), RowMenuItem, STATUS_PILL, ACTIVE_CLIENT_STATUS (+4 more)
+### Community 91 - "useApp"
+Cohesion: 0.08
+Nodes (35): Componentes base, AccessCard(), EmployeesView(), FilesView(), LogsView(), LinkField(), ProjectModal(), ProjectsView() (+27 more)
 
 ### Community 92 - "Region map"
 Cohesion: 0.40
@@ -559,37 +557,33 @@ Nodes (4): Containment, Painted material, Region map, What varies independently
 Cohesion: 0.17
 Nodes (11): Atalhos de teclado, Camada de compatibilidade do `index.css` (a remover com revisão visual), Cores de estado, Degradê da marca, Design System — RioSãoPaulo, Forma e espaço, Interação e acessibilidade (mínimo exigido), Pendências conhecidas (+3 more)
 
-### Community 94 - "bolder.md"
-Cohesion: 0.33
-Nodes (5): Before you finish, Scope is sovereign, The amplification, The skeleton test, Why it reads flat
+### Community 94 - "useTaskDriveFiles.ts"
+Cohesion: 0.23
+Nodes (12): useTaskDriveFiles(), captureVideoPoster(), promptDialog(), getFileRelativeDir(), deleteDriveFolder(), getTaskDeliveredFolderUrl(), crc32(), crcTable (+4 more)
 
-### Community 95 - "Avatar"
-Cohesion: 0.14
-Nodes (14): ProjectDetailModal(), Avatar(), AvatarProps, AvatarSize, getInitials(), sizeStyles, statusColors, Badge() (+6 more)
+### Community 95 - "Badge.tsx"
+Cohesion: 0.29
+Nodes (6): BadgeProps, BadgeSize, BadgeVariant, dotColors, sizeStyles, variantStyles
 
-### Community 96 - "Header.tsx"
-Cohesion: 0.14
-Nodes (21): LoginView(), AvatarCropDialog(), MAX_AVATAR_INPUT_BYTES, Offset, Props, validateAvatarFile(), Header(), NotificationActorAvatar() (+13 more)
-
-### Community 97 - "lucide-react"
-Cohesion: 0.13
-Nodes (13): lucide-react, DashboardHeaderProps, FILTER_OPTIONS, DashboardFilter, FilesView(), ProjectsView(), ButtonProps, ButtonSize (+5 more)
+### Community 96 - "LoginView.tsx"
+Cohesion: 0.43
+Nodes (6): LoginView(), applyTheme(), getStoredTheme(), Theme, ThemeState, useThemeStore
 
 ### Community 98 - "Heuristics Scoring Guide"
 Cohesion: 0.50
 Nodes (4): Heuristics Scoring Guide, Issue Severity (P0–P3), Reference Material, Score Summary
 
-### Community 99 - "Impeccable Documenter"
-Cohesion: 0.40
-Nodes (4): Impeccable Documenter, Input Contract, Output Contract, Workflow
+### Community 99 - "Modal.tsx"
+Cohesion: 0.22
+Nodes (10): DialogHost(), NewTaskChooserModal(), OPTIONS, Modal(), ModalProps, ModalSize, sizeStyles, useFocusTrap() (+2 more)
 
 ### Community 100 - "dependencies"
-Cohesion: 0.11
-Nodes (18): dependencies, fflate@^0.8.3, lucide-react@^0.546.0, react@^19.0.1, react-dom@^19.0.1, recharts@^2.15.4, @supabase/supabase-js@^2.112.3, @tailwindcss/vite@^4.1.14 (+10 more)
+Cohesion: 0.12
+Nodes (16): dependencies, fflate@^0.8.3, lucide-react@^0.546.0, react@^19.0.1, recharts@^2.15.4, @supabase/supabase-js@^2.112.3, @tailwindcss/vite@^4.1.14, vite@^6.2.3 (+8 more)
 
-### Community 101 - "onAnnotDown"
-Cohesion: 0.22
-Nodes (16): beginEditPin(), buildAnnotationsForCapture(), buildPinElement(), cancelEditingPin(), finalizeEditingPin(), initAnnotOverlay(), isImeKeydown(), localCoords() (+8 more)
+### Community 101 - "colorize.md"
+Cohesion: 0.25
+Nodes (7): Apply at system scale, Audit before choosing, Choose a strategy, Contrast and perception, Live-mode signature params, Verify, Visitor mode
 
 ### Community 102 - "scripts"
 Cohesion: 0.25
@@ -615,9 +609,9 @@ Nodes (3): content, endIdx, startIdx
 Cohesion: 0.50
 Nodes (3): content, endIdx, startIdx
 
-### Community 108 - "generate.md"
-Cohesion: 0.15
-Nodes (11): Step 1: Parse the request, Step 2: Reuse the page, then start, Step 3: Generate, Step 4: Accept and close, append-arrays, append-string, Config drift, Consent prompt (use this phrasing) (+3 more)
+### Community 108 - "/impeccable hooks"
+Cohesion: 0.33
+Nodes (6): Constraints, Failure modes, Flow, /impeccable hooks, Routing, Triage findings
 
 ### Community 109 - "strip-tabs.mjs"
 Cohesion: 0.50
@@ -631,41 +625,49 @@ Nodes (4): driveFetch(), findDriveFolderByName(), test(), test2()
 Cohesion: 0.25
 Nodes (7): Monorepo notes, Opting out of the boot check, Step 1: Run the pass, Step 2: Act by severity, Step 3: Deprecated fields are binding, Step 4: Do not overclaim on truth drift, What this owns, and what it does not
 
-### Community 133 - "SuggestionsView.tsx"
-Cohesion: 0.18
-Nodes (10): formatShortDate(), RowMenu(), RowMenuItem, SuggestionsView(), NO_PERMISSION_MESSAGE, NO_PERMISSION_TITLE, NoPermissionTip(), Restricted() (+2 more)
+### Community 133 - "droppedFiles.ts"
+Cohesion: 0.53
+Nodes (5): collectDroppedFiles(), entryToFile(), FileWithPath, readAllEntries(), walkEntry()
 
 ### Community 147 - "types/index.ts"
-Cohesion: 0.09
-Nodes (40): CreativeRankingWidgetProps, WorkloadMemberItem, DashboardWorkloadWidgetProps, TaskModalFormData, TaskReferenceImage, TimelineActionItem, TaskKanbanCardProps, TaskMembersStackProps (+32 more)
+Cohesion: 0.16
+Nodes (27): ToastItemProps, TaskModalFormData, TaskReferenceImage, TimelineActionItem, TaskKanbanCardProps, TasksKanbanColumn, TasksKanbanViewProps, TasksTableViewProps (+19 more)
 
-### Community 153 - "googleDrive.ts"
-Cohesion: 0.06
-Nodes (70): formatBytes(), getExtension(), TaskDriveAttachmentsTab(), VideoThumb(), TaskLightboxModal(), TaskReferenceImagesSection(), useTaskDriveFiles(), NotificationsContext (+62 more)
+### Community 153 - "NotificationsContext.tsx"
+Cohesion: 0.17
+Nodes (20): NotificationsContext, NotificationsContextType, NotificationsProvider(), announceNotification(), isNativeApp(), nativeHandler(), NativeMessage, requestNativeDriveToken() (+12 more)
 
-### Community 163 - "Read"
+### Community 156 - "main.tsx"
+Cohesion: 0.40
+Nodes (3): react-dom@^19.0.1, react-dom, currentVersion
+
+### Community 157 - "Operate"
 Cohesion: 0.50
-Nodes (3): Comps, Directions, Read
+Nodes (3): Comps, Directions, Operate
+
+### Community 163 - "Persuade and Experience"
+Cohesion: 0.50
+Nodes (3): Comps, Directions, Persuade and Experience
 
 ## Knowledge Gaps
 - **7 isolated node(s):** `PackageDescription`, `.tab`, `.body`, `.body`, `dashboard` (+2 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 884 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **63 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 886 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **65 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `@supabase/supabase-js` connect `@supabase/supabase-js` to `check_db.cjs`, `dependencies`, `package.json`, `query_triggers.js`, `test-upload.js`, `AppContext.tsx`, `update_f12_db.cjs`, `query_tasks2.js`, `test_fetch.cjs`, `test-full.js`?**
-  _High betweenness centrality (0.056) - this node is a cross-community bridge._
+- **Why does `@supabase/supabase-js` connect `@supabase/supabase-js` to `test-drive.js`, `check_db.cjs`, `dependencies`, `package.json`, `query_triggers.js`, `test-upload.js`, `AppContext.tsx`, `update_f12_db.cjs`, `useApp`, `query_tasks2.js`, `scratch_trigger.cjs`, `test_fetch.cjs`, `test-full.js`?**
+  _High betweenness centrality (0.062) - this node is a cross-community bridge._
 - **What connects `PackageDescription`, `.tab`, `.body` to the rest of the system?**
   _7 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `live-browser.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.03129657228017884 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `react` to `AppContext.tsx`, `SuggestionsView.tsx`, `TaskModal.tsx`, `TaskRichTextEditor.tsx`, `isTaskCompleted`, `MaterialsView.tsx`, `useTasksFilter.ts`, `ReportsView.tsx`, `TaskKanbanCard.tsx`, `types/index.ts`, `DashboardView.tsx`, `googleDrive.ts`, `App.tsx`, `TasksContext.tsx`, `AccessesView.tsx`, `BulkTasksModal.tsx`, `package.json`, `useApp`, `roles.ts`, `useTaskModalForm.ts`, `current_accesses.tsx`, `RegistrationsView.tsx`, `Avatar`, `Header.tsx`, `lucide-react`, `dependencies`?**
-  _High betweenness centrality (0.036) - this node is a cross-community bridge._
+  _Cohesion score 0.03203793661808929 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `TaskModal.tsx` to `AppContext.tsx`, `TaskRichTextEditor.tsx`, `useTasksFilter.ts`, `MaterialsView.tsx`, `TasksView.tsx`, `ReportsView.tsx`, `TasksTableView.tsx`, `types/index.ts`, `Header.tsx`, `NotificationsContext.tsx`, `App.tsx`, `main.tsx`, `TasksContext.tsx`, `AccessesView.tsx`, `BulkTasksModal.tsx`, `package.json`, `useApp`, `AuthContext.tsx`, `roles.ts`, `current_accesses.tsx`, `TaskDriveAttachmentsTab.tsx`, `useApp`, `useTaskDriveFiles.ts`, `Badge.tsx`, `Modal.tsx`, `dependencies`?**
+  _High betweenness centrality (0.045) - this node is a cross-community bridge._
+- **Should `applyEditing` be split into smaller, more focused modules?**
+  _Cohesion score 0.06504065040650407 - nodes in this community are weakly interconnected._
+- **Why does `lucide-react` connect `TaskModal.tsx` to `AppContext.tsx`, `TaskRichTextEditor.tsx`, `useTasksFilter.ts`, `MaterialsView.tsx`, `TasksView.tsx`, `ReportsView.tsx`, `TasksTableView.tsx`, `types/index.ts`, `Header.tsx`, `TasksContext.tsx`, `AccessesView.tsx`, `BulkTasksModal.tsx`, `package.json`, `useApp`, `roles.ts`, `current_accesses.tsx`, `TaskDriveAttachmentsTab.tsx`, `useApp`, `Modal.tsx`, `dependencies`?**
+  _High betweenness centrality (0.015) - this node is a cross-community bridge._
 - **Should `modern-screenshot.umd.js` be split into smaller, more focused modules?**
   _Cohesion score 0.08583959899749373 - nodes in this community are weakly interconnected._
-- **Why does `lucide-react` connect `lucide-react` to `SuggestionsView.tsx`, `TaskModal.tsx`, `TaskRichTextEditor.tsx`, `isTaskCompleted`, `MaterialsView.tsx`, `useTasksFilter.ts`, `ReportsView.tsx`, `TaskKanbanCard.tsx`, `types/index.ts`, `DashboardView.tsx`, `googleDrive.ts`, `App.tsx`, `AccessesView.tsx`, `BulkTasksModal.tsx`, `package.json`, `useApp`, `roles.ts`, `current_accesses.tsx`, `react`, `RegistrationsView.tsx`, `Avatar`, `Header.tsx`, `dependencies`?**
-  _High betweenness centrality (0.013) - this node is a cross-community bridge._
-- **Should `el` be split into smaller, more focused modules?**
-  _Cohesion score 0.07272727272727272 - nodes in this community are weakly interconnected._

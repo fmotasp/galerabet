@@ -5,6 +5,7 @@
 import type { Task, SpineStatusConfig } from '../../types';
 import { isArchivedStatus } from '../../lib/taskArchive';
 import { isTaskOverdue, isTaskCompleted, getTaskOverdueDays, parseTaskDueDate } from '../../lib/taskDateUtils';
+import { getDeliveryDateFromLog } from '../../lib/taskDelivery';
 import { sumTaskWeight, taskWeight } from '../../lib/taskUtils';
 
 const DAY_MS = 1000 * 60 * 60 * 24;
@@ -55,9 +56,14 @@ export const isTaskDelivered = (t: Task): boolean => {
   );
 };
 
-/** Data em que a demanda foi entregue: a data de entrega registrada ou, na falta dela, a última movimentação. */
+/**
+ * Data em que a demanda foi entregue: a primeira ida para Em Aprovação (pelo histórico).
+ * Sem histórico, a data de entrega anotada na tarefa; por último, a última movimentação.
+ */
 export const getDeliveryDate = (t: Task): Date | null =>
-  parseDateSafe(t.deliveredAt) || (t.lastMovedAt ? parseDateSafe(t.lastMovedAt) : null);
+  getDeliveryDateFromLog(t.activityLog) ||
+  parseDateSafe(t.deliveredAt) ||
+  (t.lastMovedAt ? parseDateSafe(t.lastMovedAt) : null);
 
 export type Punctuality = 'on_time' | 'late' | 'no_due_date' | 'archived' | 'unknown';
 
@@ -76,7 +82,7 @@ export const getPunctuality = (t: Task): Punctuality => {
 
 /** Todas as datas conhecidas da demanda (criação, entrega, prazo e última movimentação). */
 export const getTaskDates = (t: Task): Date[] =>
-  [parseDateSafe(t.createdAt), parseDateSafe(t.deliveredAt), parseDateSafe(t.dueDate), t.lastMovedAt ? parseDateSafe(t.lastMovedAt) : null].filter(
+  [parseDateSafe(t.createdAt), getDeliveryDateFromLog(t.activityLog) || parseDateSafe(t.deliveredAt), parseDateSafe(t.dueDate), t.lastMovedAt ? parseDateSafe(t.lastMovedAt) : null].filter(
     (d): d is Date => d !== null
   );
 
