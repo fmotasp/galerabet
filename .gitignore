@@ -14,3 +14,11 @@ __MACOSX/
 
 # Supabase CLI (estado local)
 supabase/.temp/
+
+# App nativo macOS (Swift: sistema + RSP Drive)
+desktop-mac/.build/
+desktop-mac/RioSãoPaulo.app/
+desktop-mac/Sources/RioSaoPaulo/Drive/
+
+# graphify: cache local (o grafo em si vai no git)
+graphify-out/cache/
