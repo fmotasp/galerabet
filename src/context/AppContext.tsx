@@ -93,7 +93,7 @@ export interface AppContextType {
   // Employees
   employees: Employee[];
   addEmployee: (employee: Omit<Employee, 'id'>) => Promise<Employee | null> | void;
-  updateEmployee: (id: string, updates: Partial<Employee>) => void;
+  updateEmployee: (id: string, updates: Partial<Employee>) => Promise<boolean>;
   deleteEmployee: (id: string) => void;
 
   // Activities

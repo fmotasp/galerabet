@@ -11,7 +11,7 @@ import {
 export interface EmployeesContextType {
   employees: Employee[];
   addEmployee: (employee: Omit<Employee, 'id'>) => Promise<Employee | null> | void;
-  updateEmployee: (id: string, updates: Partial<Employee>) => Promise<void>;
+  updateEmployee: (id: string, updates: Partial<Employee>) => Promise<boolean>;
   deleteEmployee: (id: string) => Promise<void>;
   setEmployees: React.Dispatch<React.SetStateAction<Employee[]>>;
 }
@@ -223,7 +223,7 @@ export const EmployeesProvider: React.FC<{
     return newEmp;
   };
 
-  const updateEmployee = async (id: string, updates: Partial<Employee>) => {
+  const updateEmployee = async (id: string, updates: Partial<Employee>): Promise<boolean> => {
     setEmployees((prev) =>
       prev.map((emp) => (emp.id === id ? { ...emp, ...updates } : emp))
     );
@@ -252,15 +252,33 @@ export const EmployeesProvider: React.FC<{
       if (updates.needsPasswordChange !== undefined) payload.needs_password_change = updates.needsPasswordChange;
       if (updates.password !== undefined) payload.password = updates.password;
 
-      const { error: sbErr } = await supabase.from('employees').upsert(payload);
-      if (sbErr) {
-        console.warn('Supabase employee update warning:', sbErr.message);
+      // update (não upsert): a pessoa já existe, e o upsert também exige permissão de inserir
+      const { id: _id, ...changes } = payload;
+      const { data: savedRows, error: sbErr } = await supabase
+        .from('employees')
+        .update(changes)
+        .eq('id', id)
+        .select('*');
+      if (sbErr || !savedRows || savedRows.length === 0) {
+        throw new Error(sbErr?.message || 'O banco não aceitou a alteração (sem permissão ou cadastro não encontrado).');
       }
-    } catch (sbErr) {
-      console.warn('Supabase employee update exception:', sbErr);
+      // O que ficou gravado de fato passa a valer na tela
+      const saved = mapRowToEmployee(savedRows[0]);
+      setEmployees((prev) => prev.map((emp) => (emp.id === id ? { ...emp, ...saved } : emp)));
+    } catch (sbErr: any) {
+      console.error('Supabase employee update error:', sbErr);
+      // Volta a tela para o que está no banco, para não parecer salvo quando não foi
+      const { data: row } = await supabase.from('employees').select('*').eq('id', id).maybeSingle();
+      if (row) {
+        const fromDb = mapRowToEmployee(row);
+        setEmployees((prev) => prev.map((emp) => (emp.id === id ? { ...emp, ...fromDb } : emp)));
+      }
+      addToast('Não foi salvo', sbErr?.message || 'Falha ao salvar no banco.', 'error');
+      return false;
     }
 
     addToast('Perfil Atualizado', 'Dados do funcionário salvos no Supabase.');
+    return true;
   };
 
   const deleteEmployee = async (id: string) => {

@@ -267,7 +267,9 @@ export const EmployeeModal: React.FC = () => {
     try {
       if (editingEmployee) {
         // Modo Edição: Atualiza os dados do funcionário (incluindo senha)
-        await updateEmployee(editingEmployee.id, empPayload);
+        const saved = await updateEmployee(editingEmployee.id, empPayload);
+        // Não salvou: o aviso com o motivo já apareceu; o formulário fica aberto para tentar de novo
+        if (!saved) return;
 
         // Se estiver editando o usuário logado atualmente, atualiza o currentUser na hora
         if (currentUser && (currentUser.id === editingEmployee.id || currentUser.email?.toLowerCase() === cleanEmail)) {
