@@ -171,7 +171,11 @@ export const getValidAccessToken = async (
     return localToken;
   }
 
-  // Check cloud-synced token from Supabase
+  // Renovação silenciosa no servidor (sem pedir login a ninguém)
+  const serverToken = await requestServerDriveToken();
+  if (serverToken) return serverToken;
+
+  // Reserva enquanto o servidor não estiver configurado: token que outra pessoa da equipe já pegou
   try {
     const { data } = await supabase
       .from('projects')
@@ -190,10 +194,6 @@ export const getValidAccessToken = async (
   } catch (err) {
     console.warn('Could not check Supabase for Google token:', err);
   }
-
-  // Renovação silenciosa no servidor (sem pedir login). Se não estiver configurada, cai no popup.
-  const serverToken = await requestServerDriveToken();
-  if (serverToken) return serverToken;
 
   // Only open the OAuth popup window if explicitly requested by user interaction
   if (interactive) {
