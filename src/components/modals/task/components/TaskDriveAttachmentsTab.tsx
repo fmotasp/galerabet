@@ -20,6 +20,83 @@ import { collectDroppedFiles, getFileRelativePath } from '../../../../lib/droppe
 import { driveMediaUrl, driveThumbnailUrl, isInlineImage, isVideoFile, MediaPreview } from '../../../../lib/attachmentMedia';
 import { GOOGLE_DRIVE_CONFIG } from '../../../../lib/googleDrive';
 
+/** Classifica um arquivo final e monta a prévia que o visualizador abre (imagem ou vídeo). */
+const describeAttachment = (att: TaskAttachment) => {
+  const extractDriveId = (item: TaskAttachment): string | null => {
+    if (item.driveFileId) return item.driveFileId;
+    if (!item.url) return null;
+    const matchId = item.url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (matchId) return matchId[1];
+    const matchFileD = item.url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (matchFileD) return matchFileD[1];
+    const matchD = item.url.match(/\/d\/([a-zA-Z0-9_-]+)/);
+    if (matchD) return matchD[1];
+    return null;
+  };
+
+  const driveFileId = extractDriveId(att);
+
+  const isPsd =
+    Boolean(att.name?.toLowerCase().includes('.psd')) ||
+    Boolean(att.name?.toLowerCase().includes('.psb')) ||
+    Boolean(att.name?.toLowerCase().includes('psd')) ||
+    Boolean(att.name?.match(/\.(psd|psb)$/i)) ||
+    Boolean(att.url?.toLowerCase().includes('.psd')) ||
+    Boolean(att.url?.toLowerCase().includes('.psb')) ||
+    att.mimeType === 'image/vnd.adobe.photoshop' ||
+    att.mimeType === 'application/x-photoshop' ||
+    att.mimeType === 'application/photoshop' ||
+    att.mimeType === 'image/x-photoshop' ||
+    Boolean(att.mimeType?.toLowerCase().includes('photoshop')) ||
+    Boolean(att.mimeType?.toLowerCase().includes('psd'));
+
+  const isZip =
+    Boolean(att.name?.toLowerCase().endsWith('.zip')) ||
+    Boolean(att.name?.toLowerCase().endsWith('.rar')) ||
+    Boolean(att.name?.toLowerCase().endsWith('.7z')) ||
+    Boolean(att.url?.toLowerCase().includes('.zip')) ||
+    Boolean(att.mimeType?.toLowerCase().includes('zip')) ||
+    Boolean(att.mimeType?.toLowerCase().includes('compressed'));
+
+  const isVideo = !isPsd && !isZip && isVideoFile(att);
+
+  const isImage =
+    !isPsd &&
+    !isZip &&
+    !isVideo &&
+    (att.mimeType?.startsWith('image/') ||
+      Boolean(att.name.match(/\.(png|jpg|jpeg|gif|webp|svg)$/i)) ||
+      Boolean(att.url?.match(/\.(png|jpg|jpeg|gif|webp)(\?.*)?$/i)) ||
+      (att.previews && att.previews.length > 0) ||
+      Boolean(att.thumbnailUrl) ||
+      Boolean(att.url?.startsWith('data:image')));
+
+  const previewUrl =
+    att.thumbnailUrl ||
+    (att.url?.startsWith('data:image') ? att.url : null) ||
+    (driveFileId ? `https://lh3.googleusercontent.com/d/${driveFileId}` : null) ||
+    (driveFileId ? `https://drive.google.com/thumbnail?id=${driveFileId}&sz=w1000` : null) ||
+    (att.previews && att.previews.length > 0 ? att.previews[att.previews.length - 1].url : null) ||
+    att.url;
+
+  const viewUrl = driveFileId
+    ? `https://drive.google.com/file/d/${driveFileId}/view`
+    : att.url;
+
+  const preview: MediaPreview | null = isVideo
+    ? {
+        name: att.name,
+        url: driveFileId ? driveMediaUrl(driveFileId, GOOGLE_DRIVE_CONFIG.API_KEY) : att.url,
+        kind: 'video',
+        driveFileId,
+      }
+    : isImage && previewUrl
+      ? { name: att.name, url: previewUrl }
+      : null;
+
+  return { driveFileId, isPsd, isZip, isVideo, isImage, previewUrl, viewUrl, preview };
+};
+
 /**
  * Prévia de vídeo com botão de play. Usa, nesta ordem: o quadro capturado no envio,
  * a miniatura que o Drive gera (pode levar um tempo depois do upload), um quadro lido
@@ -108,7 +185,8 @@ export const TaskDriveAttachmentsTab: React.FC<{
   handleToggleCoverImage: (imgUrl: string) => Promise<void>;
   setActiveBottomTab: (tab: 'comments' | 'checklists' | 'attachments' | 'references' | 'history') => void;
   setNewCommentText: React.Dispatch<React.SetStateAction<string>>;
-  onPreview: (preview: MediaPreview) => void;
+  /** Abre o visualizador; `gallery` são todas as prévias da lista, para navegar com as setas. */
+  onPreview: (preview: MediaPreview, gallery: MediaPreview[]) => void;
   addToast: (title: string, message?: string, type?: any) => void;
   /** Mostra o link "Pasta no Drive" dentro da área de envio (a página única mostra no título da seção). */
   showDriveButton?: boolean;
@@ -162,6 +240,10 @@ export const TaskDriveAttachmentsTab: React.FC<{
     });
   };
 
+  const gallery = attachments
+    .map((att) => describeAttachment(att).preview)
+    .filter((p): p is MediaPreview => Boolean(p));
+
   return (
     <div className="flex flex-col gap-3 min-w-0">
       {loadingAttachments && (
@@ -176,66 +258,7 @@ export const TaskDriveAttachmentsTab: React.FC<{
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {attachments.map((att) => {
-            const extractDriveId = (item: TaskAttachment): string | null => {
-              if (item.driveFileId) return item.driveFileId;
-              if (!item.url) return null;
-              const matchId = item.url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-              if (matchId) return matchId[1];
-              const matchFileD = item.url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-              if (matchFileD) return matchFileD[1];
-              const matchD = item.url.match(/\/d\/([a-zA-Z0-9_-]+)/);
-              if (matchD) return matchD[1];
-              return null;
-            };
-
-            const driveFileId = extractDriveId(att);
-
-            const isPsd =
-              Boolean(att.name?.toLowerCase().includes('.psd')) ||
-              Boolean(att.name?.toLowerCase().includes('.psb')) ||
-              Boolean(att.name?.toLowerCase().includes('psd')) ||
-              Boolean(att.name?.match(/\.(psd|psb)$/i)) ||
-              Boolean(att.url?.toLowerCase().includes('.psd')) ||
-              Boolean(att.url?.toLowerCase().includes('.psb')) ||
-              att.mimeType === 'image/vnd.adobe.photoshop' ||
-              att.mimeType === 'application/x-photoshop' ||
-              att.mimeType === 'application/photoshop' ||
-              att.mimeType === 'image/x-photoshop' ||
-              Boolean(att.mimeType?.toLowerCase().includes('photoshop')) ||
-              Boolean(att.mimeType?.toLowerCase().includes('psd'));
-
-            const isZip =
-              Boolean(att.name?.toLowerCase().endsWith('.zip')) ||
-              Boolean(att.name?.toLowerCase().endsWith('.rar')) ||
-              Boolean(att.name?.toLowerCase().endsWith('.7z')) ||
-              Boolean(att.url?.toLowerCase().includes('.zip')) ||
-              Boolean(att.mimeType?.toLowerCase().includes('zip')) ||
-              Boolean(att.mimeType?.toLowerCase().includes('compressed'));
-
-            const isVideo = !isPsd && !isZip && isVideoFile(att);
-
-            const isImage =
-              !isPsd &&
-              !isZip &&
-              !isVideo &&
-              (att.mimeType?.startsWith('image/') ||
-                Boolean(att.name.match(/\.(png|jpg|jpeg|gif|webp|svg)$/i)) ||
-                Boolean(att.url?.match(/\.(png|jpg|jpeg|gif|webp)(\?.*)?$/i)) ||
-                (att.previews && att.previews.length > 0) ||
-                Boolean(att.thumbnailUrl) ||
-                Boolean(att.url?.startsWith('data:image')));
-
-            const previewUrl =
-              att.thumbnailUrl ||
-              (att.url?.startsWith('data:image') ? att.url : null) ||
-              (driveFileId ? `https://lh3.googleusercontent.com/d/${driveFileId}` : null) ||
-              (driveFileId ? `https://drive.google.com/thumbnail?id=${driveFileId}&sz=w1000` : null) ||
-              (att.previews && att.previews.length > 0 ? att.previews[att.previews.length - 1].url : null) ||
-              att.url;
-
-            const viewUrl = driveFileId
-              ? `https://drive.google.com/file/d/${driveFileId}/view`
-              : att.url;
+            const { driveFileId, isPsd, isZip, isVideo, isImage, previewUrl, viewUrl, preview } = describeAttachment(att);
 
             const isCover = Boolean(
               isImage &&
@@ -258,14 +281,7 @@ export const TaskDriveAttachmentsTab: React.FC<{
                 {isVideo ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      onPreview({
-                        name: att.name,
-                        url: driveFileId ? driveMediaUrl(driveFileId, GOOGLE_DRIVE_CONFIG.API_KEY) : att.url,
-                        kind: 'video',
-                        driveFileId,
-                      })
-                    }
+                    onClick={() => preview && onPreview(preview, gallery)}
                     className="relative h-[120px] w-full rounded-t-2xl overflow-hidden bg-canvas cursor-pointer group"
                     title="Clique para assistir"
                     aria-label={`Assistir ${att.name}`}
@@ -274,7 +290,7 @@ export const TaskDriveAttachmentsTab: React.FC<{
                   </button>
                 ) : isImage ? (
                   <div
-                    onClick={() => onPreview({ name: att.name, url: previewUrl })}
+                    onClick={() => preview && onPreview(preview, gallery)}
                     className="relative h-[120px] w-full rounded-t-2xl overflow-hidden bg-brand-soft cursor-pointer group"
                     title="Clique para expandir e visualizar"
                   >

@@ -12,6 +12,7 @@ import { TaskDriveAttachmentsTab } from './components/TaskDriveAttachmentsTab';
 import { TaskActivityTimelineTab, formatRelativeDate } from './components/TaskActivityTimelineTab';
 import { Segmented } from '../../ui/Page';
 import { TaskLightboxModal } from './components/TaskLightboxModal';
+import type { MediaPreview } from '../../../lib/attachmentMedia';
 import { useTaskModalForm } from './hooks/useTaskModalForm';
 import { useTaskDriveFiles } from './hooks/useTaskDriveFiles';
 import { confirmDialog } from '../../../lib/dialogs';
@@ -199,6 +200,13 @@ export const TaskModal: React.FC = () => {
 
   const trapRef = useFocusTrap<HTMLDivElement>(isOpen);
   const formRef = useRef<HTMLFormElement>(null);
+
+  // Lista de onde a prévia foi aberta (referências ou finais), para trocar de arquivo com as setas.
+  const [previewGallery, setPreviewGallery] = React.useState<MediaPreview[]>([]);
+  const openPreview = (preview: MediaPreview, gallery: MediaPreview[]) => {
+    setPreviewGallery(gallery);
+    setPreviewingReference(preview);
+  };
 
   // Atalhos: Esc fecha (menus e diálogos abertos têm prioridade) e Ctrl/Cmd + Enter salva
   useEffect(() => {
@@ -416,7 +424,7 @@ export const TaskModal: React.FC = () => {
                           driveFolderUrl={editingTask?.driveFolderUrl}
                           onFilesUpload={handleUploadReferenceImages}
                           onDeleteReference={handleDeleteReferenceImage}
-                          onPreview={setPreviewingReference}
+                          onPreview={openPreview}
                           showDriveButton={false}
                         />
                       ) : (
@@ -443,7 +451,7 @@ export const TaskModal: React.FC = () => {
                             if (tab === 'comments') goToComments();
                           }}
                           setNewCommentText={setNewCommentText}
-                          onPreview={setPreviewingReference}
+                          onPreview={openPreview}
                           addToast={addToast}
                           showDriveButton={false}
                         />
@@ -552,6 +560,8 @@ export const TaskModal: React.FC = () => {
 
       <TaskLightboxModal
         previewingReference={previewingReference}
+        gallery={previewGallery}
+        onNavigate={setPreviewingReference}
         onClose={() => setPreviewingReference(null)}
       />
     </div>

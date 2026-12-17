@@ -2,6 +2,11 @@ import React, { useRef, useState } from 'react';
 import { Image as ImageIcon, Loader2, Trash2, Folder, Plus, UploadCloud } from 'lucide-react';
 import { TaskReferenceImage } from '../types';
 import { collectDroppedFiles } from '../../../../lib/droppedFiles';
+import { MediaPreview } from '../../../../lib/attachmentMedia';
+
+const referenceSrc = (refImg: TaskReferenceImage) =>
+  refImg.url ||
+  (refImg.driveFileId ? `https://drive.google.com/thumbnail?id=${refImg.driveFileId}&sz=w1000` : '');
 
 export const TaskReferenceImagesSection: React.FC<{
   referenceImages: TaskReferenceImage[];
@@ -12,7 +17,8 @@ export const TaskReferenceImagesSection: React.FC<{
   driveFolderUrl?: string;
   onFilesUpload: (files: File[]) => Promise<void>;
   onDeleteReference: (refId: string) => Promise<void>;
-  onPreview: (ref: { name: string; url: string }) => void;
+  /** Abre o visualizador; `gallery` são todas as referências, para navegar com as setas. */
+  onPreview: (ref: MediaPreview, gallery: MediaPreview[]) => void;
   /** Mostra o link "Pasta no Drive" dentro da área de envio (a página única mostra no título da seção). */
   showDriveButton?: boolean;
 }> = ({
@@ -28,6 +34,9 @@ export const TaskReferenceImagesSection: React.FC<{
   showDriveButton = true,
 }) => {
   const referenceFileInputRef = useRef<HTMLInputElement>(null);
+  const gallery: MediaPreview[] = referenceImages
+    .map((refImg) => ({ name: refImg.name, url: referenceSrc(refImg) }))
+    .filter((p) => Boolean(p.url));
   const [isDragging, setIsDragging] = useState(false);
 
   // Arrastar imagens (do computador, do navegador ou de outro app) direto para as referências
@@ -99,11 +108,7 @@ export const TaskReferenceImagesSection: React.FC<{
       {(referenceImages.length > 0 || isUploadingReference) && (
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
           {referenceImages.map((refImg) => {
-            const displayImgSrc =
-              refImg.url ||
-              (refImg.driveFileId
-                ? `https://drive.google.com/thumbnail?id=${refImg.driveFileId}&sz=w1000`
-                : '');
+            const displayImgSrc = referenceSrc(refImg);
             const deleting = deletingFileIds.includes(refImg.id);
 
             return (
@@ -113,7 +118,7 @@ export const TaskReferenceImagesSection: React.FC<{
               >
                 <button
                   type="button"
-                  onClick={() => onPreview({ name: refImg.name, url: displayImgSrc })}
+                  onClick={() => onPreview({ name: refImg.name, url: displayImgSrc }, gallery)}
                   className="absolute inset-0 w-full h-full cursor-zoom-in"
                   title={`${refImg.name} · clique para ampliar`}
                   aria-label={`Ampliar ${refImg.name}`}

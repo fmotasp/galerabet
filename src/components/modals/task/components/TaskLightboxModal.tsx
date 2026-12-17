@@ -1,16 +1,55 @@
 import React, { useEffect, useState } from 'react';
-import { Image as ImageIcon, ExternalLink, X, Play } from 'lucide-react';
+import { Image as ImageIcon, ExternalLink, X, Play, ChevronLeft, ChevronRight } from 'lucide-react';
 import { driveEmbedUrl, MediaPreview } from '../../../../lib/attachmentMedia';
+
+const isTypingTarget = (el: EventTarget | null) => {
+  if (!(el instanceof HTMLElement)) return false;
+  return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'VIDEO'].includes(el.tagName);
+};
 
 export const TaskLightboxModal: React.FC<{
   previewingReference: MediaPreview | null;
+  /** Todos os arquivos da lista de onde a prévia foi aberta; com mais de um, as setas navegam. */
+  gallery?: MediaPreview[];
+  onNavigate?: (preview: MediaPreview) => void;
   onClose: () => void;
-}> = ({ previewingReference, onClose }) => {
+}> = ({ previewingReference, gallery = [], onNavigate, onClose }) => {
   // O vídeo toca direto do arquivo; se o navegador não conseguir, cai para o player do Drive.
   const [useDrivePlayer, setUseDrivePlayer] = useState(false);
   useEffect(() => {
     setUseDrivePlayer(false);
   }, [previewingReference?.url]);
+
+  const index = previewingReference
+    ? gallery.findIndex((p) => p.url === previewingReference.url && p.name === previewingReference.name)
+    : -1;
+  const canNavigate = Boolean(onNavigate) && index >= 0 && gallery.length > 1;
+
+  const go = (step: number) => {
+    if (!canNavigate || !onNavigate) return;
+    onNavigate(gallery[(index + step + gallery.length) % gallery.length]);
+  };
+
+  // Setas trocam de arquivo; Esc fecha só o visualizador (não a tarefa inteira).
+  useEffect(() => {
+    if (!previewingReference) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (!canNavigate || isTypingTarget(e.target)) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        e.stopPropagation();
+        go(e.key === 'ArrowRight' ? 1 : -1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  });
 
   if (!previewingReference) return null;
   const isVideo = previewingReference.kind === 'video';
@@ -34,6 +73,7 @@ export const TaskLightboxModal: React.FC<{
           <div className="min-w-0">
             <h3 className="text-[15px] leading-[22px] font-semibold truncate">{previewingReference.name}</h3>
             <p className="text-[13px] text-fg-muted">
+              {canNavigate && <span className="tabular-nums">{index + 1} de {gallery.length} • </span>}
               {isVideo ? 'Vídeo • Reprodução' : 'Imagem de Referência • Visualização em Alta Resolução'}
             </p>
           </div>
@@ -60,6 +100,35 @@ export const TaskLightboxModal: React.FC<{
           </button>
         </div>
       </div>
+
+      {canNavigate && (
+        <>
+          <button
+            type="button"
+            aria-label="Arquivo anterior"
+            title="Anterior (←)"
+            onClick={(e) => {
+              e.stopPropagation();
+              go(-1);
+            }}
+            className="absolute left-2 sm:left-6 top-1/2 -translate-y-1/2 z-10 h-11 w-11 rounded-full bg-panel/80 hover:bg-line text-white transition-colors flex items-center justify-center cursor-pointer"
+          >
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+          <button
+            type="button"
+            aria-label="Próximo arquivo"
+            title="Próximo (→)"
+            onClick={(e) => {
+              e.stopPropagation();
+              go(1);
+            }}
+            className="absolute right-2 sm:right-6 top-1/2 -translate-y-1/2 z-10 h-11 w-11 rounded-full bg-panel/80 hover:bg-line text-white transition-colors flex items-center justify-center cursor-pointer"
+          >
+            <ChevronRight className="w-6 h-6" />
+          </button>
+        </>
+      )}
 
       {/* Centered Image Container */}
       <div

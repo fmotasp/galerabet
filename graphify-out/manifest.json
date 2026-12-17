@@ -1032,9 +1032,9 @@
     "semantic_hash": ""
   },
   "src/components/modals/task/TaskModal.tsx": {
-    "mtime": 1797362012.463851,
-    "seen": 1797362114.329485,
-    "ast_hash": "3d2a276bfe133d027ce028c85749602b",
+    "mtime": 1797514487.0142787,
+    "seen": 1797514504.105345,
+    "ast_hash": "d5911e1905e18646fad678f928f0d061",
     "semantic_hash": ""
   },
   "src/components/modals/task/components/TaskActivityTimelineTab.tsx": {
@@ -1062,15 +1062,15 @@
     "semantic_hash": ""
   },
   "src/components/modals/task/components/TaskDriveAttachmentsTab.tsx": {
-    "mtime": 1797353019.0230474,
-    "seen": 1797353102.735544,
-    "ast_hash": "6e42f5d0db69826736dc363443256301",
+    "mtime": 1797514446.8756871,
+    "seen": 1797514504.105509,
+    "ast_hash": "03b9c29305a71db8b061077c8006b046",
     "semantic_hash": ""
   },
   "src/components/modals/task/components/TaskLightboxModal.tsx": {
-    "mtime": 1797354635.4242408,
-    "seen": 1797354693.298594,
-    "ast_hash": "196325a2e3e8c9b080ce78f555626cff",
+    "mtime": 1797514481.464417,
+    "seen": 1797514504.10551,
+    "ast_hash": "2a43ee1c9b05997a6d034ab7ab0c0a3b",
     "semantic_hash": ""
   },
   "src/components/modals/task/components/TaskMembersAndClients.tsx": {
@@ -1086,9 +1086,9 @@
     "semantic_hash": ""
   },
   "src/components/modals/task/components/TaskReferenceImagesSection.tsx": {
-    "mtime": 1797340254.1228082,
-    "seen": 1797340597.0086231,
-    "ast_hash": "857c2d9c273ece7e67a5747a8f5818fb",
+    "mtime": 1797514454.5571234,
+    "seen": 1797514504.105587,
+    "ast_hash": "65a9ea19647a605dbebd57f7a4f44ad9",
     "semantic_hash": ""
   },
   "src/components/modals/task/components/TaskRichTextEditor.tsx": {
