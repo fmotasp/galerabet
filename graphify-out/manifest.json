@@ -1134,15 +1134,15 @@
     "semantic_hash": ""
   },
   "src/components/reports/ReportsDataViz.tsx": {
-    "mtime": 1797279590.9946373,
-    "seen": 1797289549.530015,
-    "ast_hash": "b3420eb783f6d14154c850accd865a30",
+    "mtime": 1798029801.3374116,
+    "seen": 1798029819.716147,
+    "ast_hash": "73842168601170a9c8b54495c44caac6",
     "semantic_hash": ""
   },
   "src/components/reports/ReportsView.tsx": {
-    "mtime": 1797440406.6563861,
-    "seen": 1797440579.4053628,
-    "ast_hash": "e7e86c75e228e957af815d6af575a539",
+    "mtime": 1798029801.3376617,
+    "seen": 1798029819.716183,
+    "ast_hash": "3d95c7acd232b6f491d58cf46e073cfb",
     "semantic_hash": ""
   },
   "src/components/settings/SettingsView.tsx": {
@@ -1974,15 +1974,15 @@
     "semantic_hash": ""
   },
   "src/components/reports/ReportsUI.tsx": {
-    "mtime": 1797279570.3228683,
-    "seen": 1797289549.5300171,
+    "mtime": 1798029801.354139,
+    "seen": 1798029819.716182,
     "ast_hash": "fc0407b327bf811c62e1c07dfbdffd39",
     "semantic_hash": ""
   },
   "src/components/reports/reportMetrics.ts": {
-    "mtime": 1797440406.6293042,
-    "seen": 1797440579.405406,
-    "ast_hash": "4b7a91d7a3f0d2f4c56fdd5262040ec6",
+    "mtime": 1798029670.7921503,
+    "seen": 1798029780.6062698,
+    "ast_hash": "450327ac124a8c373f63f5da1d0a8e9f",
     "semantic_hash": ""
   },
   "src/lib/linkify.test.ts": {
@@ -2010,15 +2010,15 @@
     "semantic_hash": ""
   },
   "src/components/reports/ReportsFilters.tsx": {
-    "mtime": 1797279551.15884,
-    "seen": 1797289549.530016,
-    "ast_hash": "07faa1d0bde1c586bb0dc9c5e8a508bc",
+    "mtime": 1798029700.7849085,
+    "seen": 1798029780.6062322,
+    "ast_hash": "e37114b158f5253c4a5f17a4fa2b6ddd",
     "semantic_hash": ""
   },
   "src/components/reports/reportMetrics.test.ts": {
-    "mtime": 1797355362.8416433,
-    "seen": 1797355375.461737,
-    "ast_hash": "40b1d7dbdf5c7974d52da838bb4b2aa3",
+    "mtime": 1798029760.0092998,
+    "seen": 1798029780.606269,
+    "ast_hash": "ead9749ea8e8c4f423af38b1e7588048",
     "semantic_hash": ""
   },
   "src/lib/taskArchive.ts": {

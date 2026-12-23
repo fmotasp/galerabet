@@ -3,10 +3,48 @@ import React, { useMemo, useState } from 'react';
 import { Briefcase, Check, ChevronDown, Search, X } from 'lucide-react';
 import { useDropdownA11y } from '../../hooks/useDropdownA11y';
 import { Segmented } from '../ui';
-import { DEFAULT_PERIOD, PERIOD_LABELS, type ReportPeriod } from './reportMetrics';
+import { DEFAULT_PERIOD, PERIOD_LABELS, defaultCustomRange, type CustomRange, type ReportPeriod } from './reportMetrics';
 
 /** Rótulos curtos do seletor de período (o nome completo fica no title). */
-const PERIOD_SHORT: Record<ReportPeriod, string> = { '7days': '7 dias', '30days': '30 dias', '90days': 'Trimestre', all: 'Tudo' };
+const PERIOD_SHORT: Record<ReportPeriod, string> = {
+  '7days': '7 dias',
+  '30days': '30 dias',
+  '90days': 'Trimestre',
+  all: 'Tudo',
+  custom: 'Personalizado',
+};
+
+const DATE_INPUT =
+  'h-10 px-3.5 rounded-[14px] bg-surface text-sm font-medium text-white border !border-line hover:!border-line-hover focus-visible:outline-2 focus-visible:outline-brand [color-scheme:dark] tabular-nums';
+
+/** Início e fim do período personalizado. */
+const CustomRangeFields: React.FC<{ value: CustomRange; onChange: (r: CustomRange) => void }> = ({ value, onChange }) => (
+  <div className="flex items-end gap-2">
+    <label className="flex flex-col gap-1">
+      <span className="text-[13px] leading-[19px] font-medium text-fg-muted">Início</span>
+      <input
+        type="date"
+        value={value.from}
+        max={value.to || undefined}
+        onChange={(e) => e.target.value && onChange({ ...value, from: e.target.value })}
+        className={DATE_INPUT}
+      />
+    </label>
+    <span className="pb-2.5 text-fg-muted" aria-hidden>
+      –
+    </span>
+    <label className="flex flex-col gap-1">
+      <span className="text-[13px] leading-[19px] font-medium text-fg-muted">Fim</span>
+      <input
+        type="date"
+        value={value.to}
+        min={value.from || undefined}
+        onChange={(e) => e.target.value && onChange({ ...value, to: e.target.value })}
+        className={DATE_INPUT}
+      />
+    </label>
+  </div>
+);
 
 export interface FilterOption {
   id: string;
@@ -122,23 +160,25 @@ const FilterDropdown: React.FC<{
   );
 };
 
-const PERIOD_ORDER: ReportPeriod[] = ['7days', '30days', '90days', 'all'];
+const PERIOD_ORDER: ReportPeriod[] = ['7days', '30days', '90days', 'all', 'custom'];
 
 export const ReportsFilters: React.FC<{
   period: ReportPeriod;
   onPeriodChange: (p: ReportPeriod) => void;
+  customRange: CustomRange;
+  onCustomRangeChange: (r: CustomRange) => void;
   clients: FilterOption[];
   clientId: string;
   onClientChange: (id: string) => void;
   members: FilterOption[];
   memberId: string;
   onMemberChange: (id: string) => void;
-}> = ({ period, onPeriodChange, clients, clientId, onClientChange, members, memberId, onMemberChange }) => {
+}> = ({ period, onPeriodChange, customRange, onCustomRangeChange, clients, clientId, onClientChange, members, memberId, onMemberChange }) => {
   const [openMenu, setOpenMenu] = useState<'client' | null>(null);
   // O criativo é escolhido clicando no nome dele na tabela ou na carga da equipe
   const selectedMember = members.find((m) => m.id === memberId);
   // O período já aparece no seletor; o atalho de limpar só surge com cliente ou criativo escolhido
-  const hasFilters = clientId !== 'all' || memberId !== 'all';
+  const hasFilters = clientId !== 'all' || memberId !== 'all' || period === 'custom';
 
   return (
     <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3">
@@ -150,6 +190,8 @@ export const ReportsFilters: React.FC<{
           options={PERIOD_ORDER.map((p) => ({ value: p, label: PERIOD_SHORT[p] }))}
         />
       </div>
+
+      {period === 'custom' && <CustomRangeFields value={customRange} onChange={onCustomRangeChange} />}
 
       <div className="grid grid-cols-1 sm:flex gap-3 min-w-0">
         <FilterDropdown
@@ -187,6 +229,7 @@ export const ReportsFilters: React.FC<{
           type="button"
           onClick={() => {
             onPeriodChange(DEFAULT_PERIOD);
+            onCustomRangeChange(defaultCustomRange());
             onClientChange('all');
             onMemberChange('all');
           }}

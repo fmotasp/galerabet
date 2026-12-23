@@ -10,7 +10,11 @@ import {
   csvCell,
   formatDays,
   formatDuration,
+  getPeriodRange,
+  getPreviousRange,
   getPunctuality,
+  isTaskInRange,
+  parseInputDate,
   isTaskAssignedTo,
   taskMatchesClient,
 } from './reportMetrics';
@@ -200,5 +204,47 @@ describe('formatação', () => {
   it('escapa aspas no CSV', () => {
     expect(csvCell('Post "Black Friday"')).toBe('"Post ""Black Friday"""');
     expect(csvCell(3)).toBe('3');
+  });
+});
+
+describe('período do relatório', () => {
+  const now = new Date(2026, 11, 23, 15, 30); // qua, 23/12/2026
+
+  it('7 dias = hoje e os 6 dias antes, dias inteiros', () => {
+    const r = getPeriodRange('7days', null, now);
+    expect(r.from).toEqual(new Date(2026, 11, 17));
+    expect(r.to).toEqual(new Date(2026, 11, 24));
+  });
+
+  it('personalizado usa as datas escolhidas, com o último dia incluso, e aceita início e fim trocados', () => {
+    const r = getPeriodRange('custom', { from: '2026-12-10', to: '2026-12-01' }, now);
+    expect(r.from).toEqual(new Date(2026, 11, 1));
+    expect(r.to).toEqual(new Date(2026, 11, 11));
+    expect(getPreviousRange(r)).toEqual({ from: new Date(2026, 10, 21), to: new Date(2026, 11, 1) });
+  });
+
+  it('lê a data do campo no fuso local', () => {
+    expect(parseInputDate('2026-12-23')).toEqual(new Date(2026, 11, 23));
+    expect(parseInputDate('')).toBeNull();
+  });
+
+  it('entregue só conta no período se a entrega aconteceu nele', () => {
+    const r = getPeriodRange('7days', null, now);
+    const deliveredLongAgo = makeTask({
+      status: 'done',
+      deliveredAt: '20/11/2026 10:00',
+      lastMovedAt: new Date(2026, 11, 22).getTime(),
+      createdAt: new Date(2026, 10, 1).toISOString(),
+    });
+    const deliveredYesterday = makeTask({
+      status: 'in_review',
+      deliveredAt: '22/12/2026 18:00',
+      createdAt: new Date(2026, 10, 1).toISOString(),
+    });
+    const openCreatedNow = makeTask({ status: 'in_progress', createdAt: new Date(2026, 11, 21).toISOString() });
+    expect(isTaskInRange(deliveredLongAgo, r)).toBe(false);
+    expect(isTaskInRange(deliveredYesterday, r)).toBe(true);
+    expect(isTaskInRange(openCreatedNow, r)).toBe(true);
+    expect(isTaskInRange(deliveredLongAgo, getPeriodRange('all', null, now))).toBe(true);
   });
 });

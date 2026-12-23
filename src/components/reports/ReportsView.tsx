@@ -12,8 +12,13 @@ import { ReportsFilters, type FilterOption } from './ReportsFilters';
 import { EmptyState, MeterBar, ReportSection, StatCard, StatChip, TaskListTable } from './ReportsUI';
 import {
   DEFAULT_PERIOD,
-  PERIOD_DAYS,
   PERIOD_LABELS,
+  defaultCustomRange,
+  describeRange,
+  getPeriodRange,
+  getPreviousRange,
+  isTaskInRange,
+  type CustomRange,
   computeClientBreakdown,
   computeMemberBreakdown,
   computeMetrics,
@@ -22,7 +27,6 @@ import {
   csvCell,
   formatDays,
   formatDuration,
-  getTaskDates,
   isTaskAssignedTo,
   plural,
   taskMatchesClient,
@@ -68,6 +72,7 @@ const PERIOD_PHRASE: Record<ReportPeriod, string> = {
   '30days': 'Nos últimos 30 dias',
   '90days': 'Nos últimos 90 dias',
   all: 'Em todo o histórico',
+  custom: '',
 };
 
 const CLIENTS_PREVIEW = 6;
@@ -95,6 +100,7 @@ export const ReportsView: React.FC = () => {
   );
 
   const [period, setPeriod] = useState<ReportPeriod>(DEFAULT_PERIOD);
+  const [customRange, setCustomRange] = useState<CustomRange>(() => defaultCustomRange());
   const [selectedClientId, setSelectedClientId] = useState<string>('all');
   const [selectedMemberId, setSelectedMemberId] = useState<string>('all');
   const [drill, setDrill] = useState<DrillKey | null>(null);
@@ -103,7 +109,10 @@ export const ReportsView: React.FC = () => {
   const [roleTab, setRoleTab] = useState<RoleTab>('all');
   const overdueRef = useRef<HTMLDivElement>(null);
 
-  const periodDays = PERIOD_DAYS[period];
+  // Datas do período escolhido (7 dias, 30 dias, trimestre, tudo ou personalizado). Vale para a página inteira.
+  const range = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
+  const previousRange = useMemo(() => getPreviousRange(range), [range]);
+  const periodPhrase = period === 'custom' ? `De ${describeRange(range).replace(/^de /, '')}` : PERIOD_PHRASE[period];
   const selectedClient = projects.find((p) => p.id === selectedClientId);
   const selectedMember = creativeEmployees.find((e) => e.id === selectedMemberId);
 
@@ -120,41 +129,28 @@ export const ReportsView: React.FC = () => {
     [selectedClientId, selectedMemberId, selectedClient, selectedMember]
   );
 
-  // Recorte sem período: o gráfico tem a própria escala (semana, mês, ano)
+  // Recorte sem período: o gráfico de entregas corta pelas datas de entrega ele mesmo
   const scopedTasks = useMemo(() => tasks.filter(matchesScope), [tasks, matchesScope]);
 
   // Mini gráfico decorativo dos cartões, como no Figma (não há série diária por indicador)
   const sparkline = SPARKLINE_SHAPE;
 
-  // 2. Período: entra a demanda que foi criada, entregue, movida ou tem prazo dentro do período
-  const filteredTasks = useMemo(() => {
-    const cutoff = new Date();
-    if (periodDays) cutoff.setDate(cutoff.getDate() - periodDays);
-    return tasks.filter((t) => {
-      if (periodDays && !getTaskDates(t).some((d) => d >= cutoff)) return false;
-      return matchesScope(t);
-    });
-  }, [tasks, periodDays, matchesScope]);
+  // 2. Período: entregue conta só se a entrega caiu no período; em aberto, se foi criada, movida ou vence nele
+  const filteredTasks = useMemo(
+    () => tasks.filter((t) => isTaskInRange(t, range) && matchesScope(t)),
+    [tasks, range, matchesScope]
+  );
 
   // Período anterior de mesma duração (sem sobreposição com o atual), só para as comparações
   const previousTasks = useMemo(() => {
-    if (!periodDays) return [] as Task[];
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - periodDays);
-    const prevCutoff = new Date(cutoff);
-    prevCutoff.setDate(prevCutoff.getDate() - periodDays);
-    return tasks.filter((t) => {
-      const dates = getTaskDates(t);
-      if (dates.some((d) => d >= cutoff)) return false;
-      if (!dates.some((d) => d >= prevCutoff)) return false;
-      return matchesScope(t);
-    });
-  }, [tasks, periodDays, matchesScope]);
+    if (!previousRange) return [] as Task[];
+    return tasks.filter((t) => isTaskInRange(t, previousRange) && !isTaskInRange(t, range) && matchesScope(t));
+  }, [tasks, range, previousRange, matchesScope]);
 
   const metrics = useMemo(() => computeMetrics(filteredTasks), [filteredTasks]);
   const previousMetrics = useMemo(
-    () => (periodDays && previousTasks.length > 0 ? computeMetrics(previousTasks) : null),
-    [periodDays, previousTasks]
+    () => (previousRange && previousTasks.length > 0 ? computeMetrics(previousTasks) : null),
+    [previousRange, previousTasks]
   );
   const deliveredShown = useCountUp(metrics.deliveredCount);
   const overdueShown = useCountUp(metrics.overdueCount);
@@ -210,7 +206,7 @@ export const ReportsView: React.FC = () => {
     [creativeEmployees]
   );
 
-  const comparisonLabel = PREVIOUS_LABEL[period] || (periodDays ? `${periodDays} dias anteriores` : '');
+  const comparisonLabel = PREVIOUS_LABEL[period] || (previousRange ? 'período anterior' : '');
   const weightDiffers = metrics.total !== metrics.taskCount;
 
   // 3. Exportação para planilha (CSV separado por ponto e vírgula, abre direto no Excel)
@@ -219,7 +215,7 @@ export const ReportsView: React.FC = () => {
     const fmtDays = (d: number | null) => (d === null ? 'sem dados' : formatDays(d));
     rows.push('RELATÓRIO DA EQUIPE DE CRIAÇÃO');
     rows.push(`Gerado em;${csvCell(new Date().toLocaleString('pt-BR'))}`);
-    rows.push(`Período;${csvCell(PERIOD_LABELS[period])}`);
+    rows.push(`Período;${csvCell(`${PERIOD_LABELS[period]} (${describeRange(range)})`)}`);
     rows.push(`Cliente;${csvCell(selectedClient?.name || 'Todos os clientes')}`);
     rows.push(`Criativo;${csvCell(selectedMember?.name || 'Todos os criativos')}`);
     rows.push('Observação;"Cada ponto da demanda conta como uma tarefa (uma demanda de 3 pontos conta como 3)."');
@@ -276,7 +272,7 @@ export const ReportsView: React.FC = () => {
     link.click();
     document.body.removeChild(link);
     setTimeout(() => URL.revokeObjectURL(url), 0);
-  }, [period, selectedClient, selectedMember, metrics, memberRows, clientRows, stageTimes, spineStatuses]);
+  }, [period, range, selectedClient, selectedMember, metrics, memberRows, clientRows, stageTimes, spineStatuses]);
 
   // Textos do resumo
   const who = selectedMember ? selectedMember.name : 'a equipe';
@@ -338,6 +334,8 @@ export const ReportsView: React.FC = () => {
           <ReportsFilters
             period={period}
             onPeriodChange={setPeriod}
+            customRange={customRange}
+            onCustomRangeChange={setCustomRange}
             clients={clientOptions}
             clientId={selectedClientId}
             onClientChange={setSelectedClientId}
@@ -470,7 +468,7 @@ export const ReportsView: React.FC = () => {
 
       {/* Entregas por semana + carga da equipe */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_440px] gap-5 items-start">
-        <ReportsDataViz tasks={scopedTasks} />
+        <ReportsDataViz tasks={scopedTasks} range={range} />
 
         <section className="p-5 bg-surface rounded-panel min-w-0" aria-label="Carga da equipe">
           <h2 className="text-[15px] leading-[22px] font-semibold text-white mb-3">Carga da equipe</h2>
@@ -612,12 +610,12 @@ export const ReportsView: React.FC = () => {
         <h2 className="text-[11px] leading-[14px] font-semibold uppercase tracking-[0.06em] text-brand">Resumo</h2>
         {metrics.total === 0 ? (
           <p className="text-sm leading-[21px] text-fg-muted">
-            {PERIOD_PHRASE[period]} não há demandas{forClient}
+            {periodPhrase} não há demandas{forClient}
             {selectedMember ? ` com ${selectedMember.name}` : ''}. Tente um período maior ou limpe os filtros.
           </p>
         ) : (
           <p className="text-sm leading-[21px] text-fg-muted">
-            {PERIOD_PHRASE[period]}, {who} entregou <strong className="font-semibold text-white">{plural(metrics.deliveredCount, 'demanda', 'demandas')}</strong>
+            {periodPhrase}, {who} entregou <strong className="font-semibold text-white">{plural(metrics.deliveredCount, 'demanda', 'demandas')}</strong>
             {forClient}.{' '}
             {metrics.onTimeRate === null ? (
               <>Nenhuma entrega tinha prazo definido, então não dá para medir a pontualidade. </>

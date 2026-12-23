@@ -10,19 +10,79 @@ import { sumTaskWeight, taskWeight } from '../../lib/taskUtils';
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
-export type ReportPeriod = 'all' | '90days' | '30days' | '7days';
+export type ReportPeriod = 'all' | '90days' | '30days' | '7days' | 'custom';
 
 /** Período inicial: 30 dias dá um retrato recente e permite comparar com os 30 dias anteriores. */
 export const DEFAULT_PERIOD: ReportPeriod = '30days';
 
-export const PERIOD_DAYS: Record<ReportPeriod, number | null> = { all: null, '90days': 90, '30days': 30, '7days': 7 };
+export const PERIOD_DAYS: Record<ReportPeriod, number | null> = { all: null, '90days': 90, '30days': 30, '7days': 7, custom: null };
 
 export const PERIOD_LABELS: Record<ReportPeriod, string> = {
   '7days': 'Últimos 7 dias',
   '30days': 'Últimos 30 dias',
   '90days': 'Últimos 90 dias (trimestre)',
   all: 'Todo o histórico',
+  custom: 'Personalizado',
 };
+
+/** Período personalizado, como vem dos campos de data (aaaa-mm-dd). */
+export interface CustomRange {
+  from: string;
+  to: string;
+}
+
+/** Intervalo do relatório: `from` incluso (null = desde o começo), `to` exclusivo (dia seguinte ao último). */
+export interface DateRange {
+  from: Date | null;
+  to: Date;
+}
+
+const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const plusDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
+/** "2026-12-23" no fuso local (new Date("2026-12-23") seria meia-noite UTC, ainda dia 22 no Brasil). */
+export const parseInputDate = (value?: string): Date | null => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return isNaN(d.getTime()) ? null : d;
+};
+
+export const toInputDate = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Personalizado começa nos últimos 30 dias, até a pessoa trocar as datas. */
+export const defaultCustomRange = (now: Date = new Date()): CustomRange => ({
+  from: toInputDate(plusDays(dayStart(now), -29)),
+  to: toInputDate(dayStart(now)),
+});
+
+/** Converte o período escolhido em datas. 7 dias = hoje e os 6 dias antes, dias inteiros. */
+export const getPeriodRange = (period: ReportPeriod, custom?: CustomRange | null, now: Date = new Date()): DateRange => {
+  const tomorrow = plusDays(dayStart(now), 1);
+  if (period === 'custom') {
+    let from = parseInputDate(custom?.from);
+    let to = parseInputDate(custom?.to);
+    if (from && to && from > to) [from, to] = [to, from];
+    return { from, to: to ? plusDays(to, 1) : tomorrow };
+  }
+  const days = PERIOD_DAYS[period];
+  return { from: days ? plusDays(tomorrow, -days) : null, to: tomorrow };
+};
+
+/** Período anterior de mesma duração, logo antes do atual (para as comparações). */
+export const getPreviousRange = (range: DateRange): DateRange | null => {
+  if (!range.from) return null;
+  const days = Math.round((range.to.getTime() - range.from.getTime()) / 86400000);
+  return { from: plusDays(range.from, -days), to: range.from };
+};
+
+/** "23/12/2026" */
+export const formatRangeDate = (d: Date) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+/** "de 01/12/2026 a 23/12/2026" (o fim mostrado é o último dia, não o dia seguinte). */
+export const describeRange = (range: DateRange): string =>
+  range.from ? `de ${formatRangeDate(range.from)} a ${formatRangeDate(plusDays(range.to, -1))}` : `até ${formatRangeDate(plusDays(range.to, -1))}`;
 
 /** Converte datas em vários formatos (timestamp, DD/MM/AAAA, ISO) sem lançar erro. */
 export const parseDateSafe = (val?: string | number | null): Date | null => {
@@ -85,6 +145,20 @@ export const getTaskDates = (t: Task): Date[] =>
   [parseDateSafe(t.createdAt), getDeliveryDateFromLog(t.activityLog) || parseDateSafe(t.deliveredAt), parseDateSafe(t.dueDate), t.lastMovedAt ? parseDateSafe(t.lastMovedAt) : null].filter(
     (d): d is Date => d !== null
   );
+
+/**
+ * A demanda entra no período? Entregue: só se a entrega aconteceu dentro dele (uma demanda
+ * entregue há um mês e concluída ontem não conta como entrega de ontem). Em aberto: se foi
+ * criada, movida ou tem prazo dentro do período.
+ */
+export const isTaskInRange = (t: Task, range: DateRange): boolean => {
+  const inside = (d: Date) => (!range.from || d >= range.from) && d < range.to;
+  if (isTaskDelivered(t)) {
+    const delivered = getDeliveryDate(t);
+    if (delivered) return inside(delivered);
+  }
+  return getTaskDates(t).some(inside);
+};
 
 const normalize = (s?: string | null) => (s || '').toLowerCase().trim();
 
